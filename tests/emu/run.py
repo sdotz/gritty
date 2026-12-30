@@ -828,6 +828,7 @@ def sc_view(ctx):
 def sc_ae_hooks(ctx):
     """EXPOSURE: TAv Auto-Hi minimum (SV hook 0xA00DC236) and Auto ISO in M, on and off; the EV-comp
     getter stays stock; config keys; a non-stock guard halfword refuses to patch (finding 21 R3/R5)."""
+    import machine
     check = ctx.check
     S_TAVMIN, S_MAUTO = 13, 14
     TAV, MSV, MEV = 0xA00DC236, 0xA00DC22A, 0xA00DAFE6
@@ -844,6 +845,17 @@ def sc_ae_hooks(ctx):
     m.call('settings_step', S_TAVMIN, -1)
     check(code() == [0x000A, 0x22F0, 0x2806], f'not stock after OFF: {[hex(v) for v in code()]}')
     m.call('settings_step', S_MAUTO, 1)
+    # M + AUTO-HI is seen as AUTO: the AUTO ceilings must carry the Auto-Hi max, not Auto ISO max (STOCK: 800).
+    aef = lambda: [m.u16(machine.A_AEF + o) for o in AE_OFF[1:4]]
+    floor = lambda: m.u16(machine.A_AEF)                               # AE_F +0x00: lowest ISO, stock 0
+    m.props[5], m.props[0x110], m.props[0x111], m.props[0x112] = 6, 0x989813, 0x1B0, 0x180   # M, AUTO-HI 800..1600
+    m.call('settings_poll')
+    check(aef() == [0x40] * 3 and floor() == 0x30, f'M AUTO-HI limits not the Auto-Hi ones: {aef()} {floor():#x}')
+    m.props[5] = 3                                                     # Av: the stock code handles AUTO-HI
+    m.call('settings_poll')
+    check(aef() == AE_STOCK[1:4] and floor() == 0, f'Av AUTO-HI limits not stock: {aef()} {floor():#x}')
+    m.props[5], m.props[0x110] = 2, 0x989811
+    m.call('settings_poll')
     m.call('settings_save')
     cfg = m.cfg_text()
     check('mauto=00000001' in cfg and 'tavmin=00000000' in cfg, f'config: {cfg!r}')

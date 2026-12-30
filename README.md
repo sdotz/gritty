@@ -73,10 +73,10 @@ Press the Effect button you assigned to **TTY Menu**.
 
 | Tab | Setting | Values | What it does |
 |---|---|---|---|
-| EXPOSURE | Auto ISO max | **STOCK** (800; 3200 with DR) / ISO 400 … 25600 | Highest ISO that ISO AUTO uses (the DR mode's own cap still applies) |
+| EXPOSURE | Auto ISO max | **STOCK** (800; 3200 with DR) / ISO 400 … 25600 | Highest ISO that ISO AUTO uses (the DR mode's own cap still applies); ISO AUTO-HI keeps its own maximum, except with DR compensation on: the camera then runs AUTO-HI as AUTO, so the Auto ISO rows apply to it |
 | EXPOSURE | Auto ISO slowest shutter | **STOCK** (1/40) / 1/60 + crop / 1/15 … 1/250 | Shutter speed at which ISO AUTO starts raising the ISO in P, Av and Auto. "1/60 + crop" means 1/60 at 28 mm, 1/80 at the 35 mm crop, 1/100 at the 47 mm crop. Not in Movie |
 | EXPOSURE | Auto ISO at max ISO (P, Av) | **SLOWER SHUTTER** / KEEP SHUTTER | What happens once ISO AUTO is at its maximum: stock keeps slowing the shutter; KEEP SHUTTER holds the slowest shutter above and lets the picture get darker |
-| EXPOSURE | Auto ISO in M | **OFF** / ON | In M with ISO AUTO or AUTO-HI, the camera picks the ISO from the light instead of using ISO 100 |
+| EXPOSURE | Auto ISO in M | **OFF** / ON | In M with ISO AUTO or AUTO-HI (chosen in another mode: M itself does not offer them), the camera picks the ISO from the light instead of using ISO 100: AUTO between ISO 100 and Auto ISO max, AUTO-HI between its own minimum and maximum |
 | EXPOSURE | Auto-Hi slowest shutter | **STOCK** / Auto, 1/2 … 1/250 | ISO Auto-High slowest shutter |
 | EXPOSURE | TAv: cap ISO at Auto-Hi max | OFF / **ON** | TAv respects the ISO Auto-High maximum (stock silently allows up to ISO 25600) |
 | EXPOSURE | TAv: Auto-Hi minimum too | **OFF** / ON | In TAv, ISO AUTO also respects the Auto-High minimum |

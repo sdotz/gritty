@@ -204,6 +204,7 @@ typedef struct {
 #define GR2_PROPID_NOISE_REDUCTION    0x0EF  /* 0 Off, 1 Weak, 2 Medium, 3 Strong, 4 Auto, 5 Manual */
 #define GR2_PROPID_NR_ISO             0x0F0  /* Manual NR: Sv where weak / medium / strong start (0xF0..0xF2) */
 #define GR2_PROPID_ISO_AUTO_SV_MAX    0x111  /* ISO Auto-High max, Sv 0x120..0x270 */
+#define GR2_PROPID_ISO_AUTO_SV_MIN    0x112  /* ISO Auto-High min, Sv 0xF0..0x240 */
 #define GR2_PROPID_ISO_AUTO_CHANGE_TV 0x113  /* ISO Auto-High slowest shutter: 0x989681 Auto or Tv 0x30..0x180 */
 #define GR2_PROPID_EFX_BTN            0x1A6  /* Effect Button Setting, 32 stock values */
 #define GR2_PROPID_EFX_BTN_CONT       0x1A7  /* Effect Button Hold Setting: 0 Wi-Fi, 1 Aperture Preview */

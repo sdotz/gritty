@@ -192,6 +192,13 @@ static void nr_order(int changed) {
 static int g_tav_on, g_tav_err, g_tav_have;
 static uint16_t g_tav_stock;
 
+/* An ISO Auto-High limit (prop 0x111 max / 0x112 min) as AE agc (16 per stop, 0 = ISO 100); -1 if out of range. */
+static int autohi_agc(uint32_t prop) {
+    uint32_t sv = GR2_FN_PROP_GET(prop);                        /* getters: 1 EV rounding as AUTO-HI */
+    if (sv < 0xF0 || sv > 0x270) return -1;
+    return (int)((sv * 0xAAABu) >> 17) - 0x50;                  /* sv / 3, exact below 0x18000 */
+}
+
 static void tav_update(void) {
     if (!g_val[S_TAV]) {
         if (g_tav_on) {
@@ -213,12 +220,11 @@ static void tav_update(void) {
         g_tav_have = 1;
         DBG_HEX("tav: stock limit", g_tav_stock);
     }
-    uint32_t sv = GR2_FN_PROP_GET(GR2_PROPID_ISO_AUTO_SV_MAX);   /* hooked: 1 EV rounding as AUTO-HI */
-    if (sv < 0x120 || sv > 0x270) return;
-    uint16_t agc = (uint16_t)(((sv * 0xAAABu) >> 17) - 0x50);   /* sv / 3, exact below 0x18000 */
+    int agc = autohi_agc(GR2_PROPID_ISO_AUTO_SV_MAX);
+    if (agc < 0x20) return;                                     /* max is ISO 200 or more */
     if (*TAV_LIMIT != agc) {
         *TAV_LIMIT = agc;
-        DBG_HEX2("tav: limit (Sv, agc)", sv, agc);
+        DBG_HEX("tav: limit (agc)", agc);
     }
     g_tav_on = 1;
 }
@@ -239,17 +245,31 @@ static void tav_update(void) {
  *                             the slowest shutter above: P and Av underexpose
  *                             instead of going slower.
  * Stock values come back in Movie mode and on STOCK. "1/60 + crop" follows the
- * crop setting: 1/60 at 28 mm, 1/80 at 35 mm, 1/100 at 47 mm. */
+ * crop setting: 1/60 at 28 mm, 1/80 at 35 mm, 1/100 at 47 mm.
+ * AUTO-HI never reads these fields (the limits code 0xA01F8184 replaces the
+ * ceilings with the Auto-Hi max) unless the SV getter shows it as AUTO:
+ *  - DR compensation on (any level, 0xA00DC012 / 0xA00DBF26): stock runs AUTO-HI
+ *    as AUTO, so these settings apply to it. Left as stock on purpose.
+ *  - M with "Auto ISO in M" (the engine's M auto-ISO branch 0xA01F8F5E takes
+ *    AUTO only): while the setting is AUTO-HI the ceilings hold the Auto-Hi max
+ *    and +0x00, the lowest ISO (0 = ISO 100; the M branch's floor 0xA01F9010 with
+ *    DR off, the limits floor 0xA01F8124, two clamps at 0xA01EC718/0xA01EC7DC),
+ *    the Auto-Hi min (hardware 2026-12-30: ISO stuck at 800 = AUTO's ceiling,
+ *    Auto-Hi min ignored). */
 #define AE_READER_A    ((volatile uint16_t *)0xA01F80C0)   /* 30A0 8BC0 71B0: S+6 = T+0xBE */
 #define AE_READER_B    ((volatile uint16_t *)0xA01F811E)   /* 30C0 8880 8360: L+0x1A = T+0xC4 */
 #define AE_READER_C    ((volatile uint16_t *)0xA01F80F8)   /* 30C0 8840 82A0: L+0x14 = T+0xC2 */
 #define PROPID_CROP    0x021                               /* 0 off, 1 35 mm, 2 47 mm */
+#define MODE_M         6
 #define MODE_MOVIE     7
-static const uint16_t AE_OFF[6]   = { 0xBE, 0xC4, 0xC2, 0x2C8, 0xCA, 0xCC };
-static const uint16_t AE_STOCK[6] = { 0x55, 0x30, 0x30, 0x50, 0x00, 0xFFD0 };
+#define PROPID_ISO     0x110                               /* AUTO, AUTO-HI or Sv */
+#define SV_AUTO_HI     0x989813u                           /* ISO AUTO-HI (AUTO = 0x989811) */
+static const uint16_t AE_OFF[7]   = { 0xBE, 0xC4, 0xC2, 0x2C8, 0xCA, 0xCC, 0x00 };
+static const uint16_t AE_STOCK[7] = { 0x55, 0x30, 0x30, 0x50, 0x00, 0xFFD0, 0x00 };
 #define AEF16(o)       (*(volatile uint16_t *)(AEF_TABLE + (o)))
 
 static int g_ae_err, g_ae_on;
+static uint8_t g_tavmin_on, g_mauto_on, g_hook_err;   /* SV getter options, below */
 
 static int ae_guard(void) {
     static const uint16_t RA[3] = { 0x30A0, 0x8BC0, 0x71B0 }, RB[3] = { 0x30C0, 0x8880, 0x8360 },
@@ -257,7 +277,7 @@ static int ae_guard(void) {
     if (*AEF_TABLE_LIT != AEF_TABLE) return 0;
     for (int i = 0; i < 3; i++)
         if (AE_READER_A[i] != RA[i] || AE_READER_B[i] != RB[i] || AE_READER_C[i] != RC[i]) return 0;
-    for (int i = 0; i < 6; i++) if (AEF16(AE_OFF[i]) != AE_STOCK[i]) return 0;
+    for (int i = 0; i < 7; i++) if (AEF16(AE_OFF[i]) != AE_STOCK[i]) return 0;
     return 1;
 }
 
@@ -267,8 +287,15 @@ static void ae_write(int i, uint16_t v) {
 
 static void aiso_update(void) {
     int min = g_val[S_AISOMIN], max = g_val[S_AISOMAX], hold = g_val[S_AISOHOLD];
-    if (GR2_FN_PROP_GET_RAW(GR2_PROPID_SHOOTING_MODE) == MODE_MOVIE) min = max = hold = 0;
-    if (!min && !max && !hold && !g_ae_on) return;
+    uint32_t mode = GR2_FN_PROP_GET_RAW(GR2_PROPID_SHOOTING_MODE);
+    int hi = 0, hi_min = 0;                                    /* M + AUTO-HI seen as AUTO: Auto-Hi max, min */
+    if (mode == MODE_M && g_mauto_on && GR2_FN_PROP_GET_RAW(PROPID_ISO) == SV_AUTO_HI) {
+        hi = autohi_agc(GR2_PROPID_ISO_AUTO_SV_MAX);
+        hi_min = autohi_agc(GR2_PROPID_ISO_AUTO_SV_MIN);
+        if (hi < 0x20 || hi_min < 0 || hi_min >= hi) hi = hi_min = 0;   /* not a legal pair: AUTO limits */
+    }
+    if (mode == MODE_MOVIE) min = max = hold = 0;
+    if (!min && !max && !hold && !hi && !g_ae_on) return;
     if (g_ae_err) return;
     if (!g_ae_on) {
         if (!ae_guard()) {
@@ -287,11 +314,12 @@ static void aiso_update(void) {
     }
     uint16_t tv16 = min ? (uint16_t)((tv * 0xAAABu) >> 17) : AE_STOCK[0];   /* tv / 3 */
     ae_write(0, tv16);
-    uint16_t agc = max ? (uint16_t)(16 + 16 * max) : 0;        /* 1 = ISO 400 (32) .. 7 = 25600 (128) */
-    for (int i = 1; i < 4; i++) ae_write(i, max ? agc : AE_STOCK[i]);
+    uint16_t agc = hi ? (uint16_t)hi : max ? (uint16_t)(16 + 16 * max) : 0;   /* 1 = ISO 400 (32) .. 7 = 25600 (128) */
+    for (int i = 1; i < 4; i++) ae_write(i, agc ? agc : AE_STOCK[i]);
     ae_write(4, hold ? tv16 : AE_STOCK[4]);
     ae_write(5, hold ? tv16 : AE_STOCK[5]);
-    if (!min && !max && !hold) {
+    ae_write(6, (uint16_t)hi_min);                             /* stock 0 = ISO 100 */
+    if (!min && !max && !hold && !hi) {
         g_ae_on = 0;
         DBG("aiso: stock AE limits");
     }
@@ -419,7 +447,8 @@ static void snap_update(void) {
  *  - TAv min: in TAv plain AUTO is seen as AUTO-HI, so the Auto-Hi minimum
  *    (and maximum) apply.
  *  - M auto: M sees AUTO, so the AE engine's M + auto-ISO branch solves Sv
- *    between the floor and AE_F +0xC4 (= "Auto ISO max"; ISO 800 if STOCK).
+ *    between the floor and AE_F +0xC4 (= "Auto ISO max"; ISO 800 if STOCK;
+ *    the Auto-Hi max while the setting is AUTO-HI, see aiso_update).
  *    (Exposure compensation in M via the EV-comp getter, R5b, was dropped
  *    after the 2026-11-01 hardware test.)
  * The raw ISO property is untouched, so nothing persists. A change reaches
@@ -437,7 +466,6 @@ static const hpatch_t HP_MAUTO[] = {
     { 0xA00DC22Au, 0x22F0, 0x000A },   /* M: movs r2,#0xF0 (ISO 100) -> movs r2,r1 (AUTO) */
 };
 #define SV_LIT_AUTOHI  (*(volatile uint32_t *)0xA00DC3C4)   /* r0 = 0x989813 in the SV hook */
-#define SV_AUTO_HI     0x989813u                             /* ISO AUTO-HI (AUTO = 0x989811) */
 #define AEF_FUNCTION_F 0x138                                  /* bit 0: M auto ISO enabled */
 #define NHP(t) ((int)(sizeof(t) / sizeof((t)[0])))
 
@@ -455,8 +483,6 @@ static void hp_set(const hpatch_t *p, int n, int on) {
         if (e->cfw != e->stock) *(volatile uint16_t *)e->addr = on ? e->cfw : e->stock;
     }
 }
-
-static uint8_t g_tavmin_on, g_mauto_on, g_hook_err;
 
 /* Switch one option; returns the new state (unchanged and g_hook_err set when not stock). */
 static uint8_t hp_switch(const hpatch_t *p, int n, uint8_t cur, int want, const char *what) {

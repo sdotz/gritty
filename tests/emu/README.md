@@ -74,7 +74,8 @@ then one `cfw_task_poll` with every boot phase open: settings, recipes, look, fo
   drawn while layer 2 is off; 1:1 frame; DEV test pattern on/off (off wipes and the frame is restamped);
   state log.
 - `ae-hooks`: "TAv: Auto-Hi minimum too" and "Auto ISO in M" write exactly their code halfwords and restore
-  them (the EV-comp getter stays stock); config keys; re-applied from the config at boot; a foreign guard
+  them (the EV-comp getter stays stock); M + AUTO-HI gets the Auto-Hi max in the AE_F AUTO
+  ceilings and its min in +0x00, Av + AUTO-HI leaves them stock; config keys; re-applied from the config at boot; a foreign guard
   halfword blocks the patch with one logged ERROR (the hook code itself is not executed).
 - `console`: the DEV row starts the `TTYcon` task once and installs the printf hook (off/on reinstalls it); captured printf and TTY
   log lines in `log`; `sh` output + result text; unknown words run as stock commands; `wifi`; `tasks` names
