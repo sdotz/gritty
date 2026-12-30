@@ -7,6 +7,8 @@ renders/
 fw/
 *.frm
 *.zip
+# Ricoh manuals and other reference material (kept outside the repository): never commit
+*.pdf
 # host noise
 __pycache__/
 .ruff_cache/
