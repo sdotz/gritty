@@ -8,8 +8,6 @@ dist/gritty-v<VERSION>.zip, the release:
                               dist/rg2_v003_tty.manifest.txt, whose A: entries must be the current
                               scripts/rom_files.py set): stock 3.00 with TTY, its fonts and the rom stub
                               built in (stage 1/2 and fonts are not in the zip)
-    tty/recipes/*.txt         recipes/*.txt (8.3 names)
-    tty/recipes/licenses/*    recipes/licenses/* (licence texts of the film data)
     tty/fonts/licenses/*      fonts/licenses/* (OFL texts of the fonts built into the firmware; no .fnt files)
     tty/LICENSE.txt           LICENSE (MIT for TTY, third-party notes)
     rescue/backup.ttl         loader/flash/rescue/backup.ttl (ASCII + CRLF): the stock-reflash rescue card
@@ -22,12 +20,11 @@ dist/gritty-v<VERSION>-debug.zip, for development and bug reports:
                               outside tty/: the reviewed debug loader opens exactly H:/cfw/gr2_cfw.bin
     tty/tty_main.bin          bin/debug/tty_main.bin (stage 2, loaded by stage 1)
     tty/fonts/*               fonts/ (overlay fonts from scripts/make_fonts.py, OFL licences)
-    tty/recipes/*, tty/LICENSE.txt   as in the release zip
+    tty/LICENSE.txt           as in the release zip
 No Startup.ttl: on a camera with the loader it would load stage 1 a second time over the
 running one (loader/flash/README.md §3). Also writes dist/SHA256SUMS.txt and dist/RELEASE_NOTES.md.
 
-Checks before packaging: recipe files and the rescue script are ASCII with CRLF only, recipe
-file names are 8.3, stage 1 fits the 32 KiB loader window, links at 0xA0017000 and carries valid
+Checks before packaging: the rescue script is ASCII with CRLF only, stage 1 fits the 32 KiB loader window, links at 0xA0017000 and carries valid
 length/CRC self-check fields (scripts/stage1_crc.py), stage 2 has a valid header and carries the
 current VERSION string (debug and rom builds), the debug .frm is the reviewed loader build.
 """
@@ -53,10 +50,8 @@ WINDOW_BASE = 0xA0017000
 WINDOW_SIZE = 0x8000
 MAIN_MAGIC = 0x47524D31   # include/boot.h CFW_MAIN_MAGIC
 LDR_MAGIC = 0x47524C31    # include/boot.h CFW_LDR_MAGIC (stage 1 +4, loader ABI v1)
-RECIPES = ROOT / "recipes"
 FONTS = ROOT / "fonts"
 FONT_FILES = ("inm13.fnt", "insb15.fnt", "inm18.fnt", "insb18.fnt", "bcsb22.fnt")   # src/osd.c FONT_FILE
-RECIPE_NAME = re.compile(r"^[a-z0-9_]{1,8}\.txt$")   # 8.3, lower case
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)  # fixed timestamp: reproducible zips
 
 
@@ -76,31 +71,6 @@ def check_text(path: Path) -> bytes:
     if not data.endswith(b"\r\n"):
         fail(f"{path} must end with CRLF")
     return data
-
-
-def collect_recipes() -> dict:
-    """recipes/*.txt (8.3 names) -> tty/recipes/, recipes/licenses/* -> tty/recipes/licenses/.
-    TTY lists only files directly in tty/recipes, so the licence texts are not
-    mistaken for recipes."""
-    members = {}
-    if not RECIPES.is_dir():
-        return members
-    for path in sorted(RECIPES.iterdir()):
-        if path.name.startswith(".") or path.is_dir():
-            continue
-        if not RECIPE_NAME.match(path.name):
-            fail(f"{path.name}: recipe files must be 8.3 lower-case names ending in .txt")
-        data = check_text(path)
-        if b"\r\nname=" not in data or b"\r\nbase=" not in data:
-            fail(f"{path.name}: a recipe needs name= and base=")
-        members[f"tty/recipes/{path.name}"] = data
-    licenses = RECIPES / "licenses"
-    if members and not (licenses.is_dir() and any(licenses.iterdir())):
-        fail("recipes/licenses/ (licence texts of the film data) is missing")
-    for path in sorted(licenses.iterdir()) if licenses.is_dir() else []:
-        if not path.name.startswith("."):
-            members[f"tty/recipes/licenses/{path.name}"] = path.read_bytes()
-    return members
 
 
 def collect_font_licenses() -> dict:
@@ -205,21 +175,18 @@ def main() -> None:
     DIST.mkdir(exist_ok=True)
     for old in [*DIST.glob("gr2_cfw-v*.zip"), *DIST.glob("gritty-v*.zip")]:   # also stale v1.0.x names
         old.unlink()
-    recipes = collect_recipes()
-    if not recipes:
-        fail("recipes/ holds no recipe files")
     license_txt = (ROOT / "LICENSE").read_bytes()
     boot, main_bin = check_payload("debug", version)
 
     zips = {
-        f"gritty-v{version}.zip": ("release firmware: TTY is built into `rg2_v003.frm`; `tty/` holds the film "
-                                   "recipes, `rescue/` the rescue card script. For everyday use.",
-                                   {"rg2_v003.frm": rom, **recipes, **collect_font_licenses(),
+        f"gritty-v{version}.zip": ("release firmware: TTY is built into `rg2_v003.frm`; `tty/` holds the licence "
+                                   "texts, `rescue/` the rescue card script. For everyday use.",
+                                   {"rg2_v003.frm": rom, **collect_font_licenses(),
                                     "tty/LICENSE.txt": license_txt, "rescue/backup.ttl": check_text(RESCUE)}),
         f"gritty-v{version}-debug.zip": ("debug loader + debug TTY on the card (every log line, key trace, `tty "
                                          "status` at power-off). For development and bug reports only.",
                                          {"rg2_v003.frm": loader, "cfw/gr2_cfw.bin": boot, "tty/tty_main.bin": main_bin,
-                                          **collect_fonts(), **recipes, "tty/LICENSE.txt": license_txt}),
+                                          **collect_fonts(), "tty/LICENSE.txt": license_txt}),
     }
     sums = []
     for name, (desc, members) in zips.items():
@@ -245,7 +212,7 @@ def main() -> None:
         "`rg2_v*.frm`.",
         "3. MENU → Set-up → *Confirm Firmware Version*: it shows **Execute?** with *New Version 3.00*. Choose **Yes**, "
         "wait for **Firmware update complete.**, press OK (the camera switches off), switch it on.",
-        "4. Copy the zip's `tty/` folder (the film recipes) to the card root; `rg2_v003.frm` can go.",
+        "4. Delete `rg2_v003.frm` from the card. Your own recipe files go in `tty/recipes/` on the card.",
         "5. In *Key Custom Options*, set *Effect Button Setting* (or *Effect Button Hold Setting*) to **TTY Menu** or "
         "**Recipes**.",
         "",
@@ -260,11 +227,6 @@ def main() -> None:
         "## Licences",
         "TTY is MIT-licensed (`tty/LICENSE.txt`). `rg2_v003.frm` contains Ricoh's firmware, which is Ricoh's "
         "property and not covered by that licence; this project is not affiliated with Ricoh. "
-        "The film recipes in `tty/recipes/` are fitted to [spektrafilm](https://github.com/andreavolpato/spektrafilm) "
-        "film simulations by Andrea Volpato (CC BY-SA 4.0); Rangefinder and the Mono recipes are the project's own "
-        "designs (CC BY 4.0). "
-        "Attribution is in each recipe file; licence texts in `tty/recipes/licenses/`. Film names are used "
-        "descriptively; not affiliated with Kodak or Fujifilm. "
         "The overlay fonts built into the firmware are rendered from Inter and Barlow Condensed (SIL Open Font "
         "License 1.1, `tty/fonts/licenses/`).",
         "",

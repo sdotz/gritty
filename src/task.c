@@ -9,7 +9,7 @@
  *     menu also for the recipe scan;
  *   - "late" (loader hooks over, step 13 done): settings_init (the settings
  *     were applied at boot already: it records labels and saves the config),
- *     the recipe scan, the 200 ms settings / recipe-look polls and exports
+ *     the recipe scan, the 200 ms settings poll and exports
  *     the developer console asked for (src/export.c);
  *   - 20 s after the task started: the safe-boot healthy mark (include/safeboot.h).
  * On the Startup.ttl path all phases are open at once (cfw_main starts it). */
@@ -48,7 +48,6 @@ void cfw_task_poll(void) {
     if (!g_task_late && cfw_phase_late()) {
         settings_init();
         recipes_init();
-        recipes_poll();                 /* a slot's look before the fonts on the Startup.ttl path */
         g_task_late = 1;
         DBG_HEX("task: late phase, systime", GR2_FN_SYSTEM_GETTIME());
     }
@@ -73,7 +72,6 @@ void cfw_task_poll(void) {
     if (g_task_late && ++g_setting_polls >= POLLS_PER_SETTING) {
         g_setting_polls = 0;
         settings_poll();
-        recipes_poll();
     }
     if (++g_polls == POLLS_PER_BEAT) {
         if (!g_task_healthy && GR2_FN_SYSTEM_GETTIME() - g_start_time >= SB_HEALTHY_MS) {

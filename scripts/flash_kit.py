@@ -167,23 +167,21 @@ everything else is in `tty/`.
 **Crash (camera powers off):** next boot with the skip key; report the log. **Hang:** battery out + skip key.
 Send me: `tty_log.txt`, `H:/tty/probe/`.
 """),
-    ("F4-early-look", "F4 · M10c: menus and the recipe look during the boot (no flash)", {"card": ["debug"]}, """\
+    ("F4-early-menus", "F4 · M10c: menus during the boot (no flash)", {"card": ["debug"]}, """\
 **Writes flash:** no. TTY now installs its menus and Effect hooks while the firmware loads (section 10, ~0.8 s
-after power-on) and shows the active My Settings slot's recipe look as soon as the camera has picked the slot,
-instead of ~2 s after power-on.
+after power-on) instead of ~2 s after power-on.
 
 Card root = `card/` (the debug `cfw/gr2_cfw.bin` and `tty/` folder; no `Startup.ttl`). Card R stays out.
 
-1. Make sure a recipe is saved in a My Settings slot (Recipes → OK → MY1/MY2/MY3), e.g. Portra in MY2.
-2. Turn the dial to that slot, switch off. Switch on and watch the first live-view frames: the recipe's colours should
-   be there from the start (before: stock colours for about a second, then the look).
+1. Turn the dial to a My Settings slot, switch off.
+2. Switch on and watch the first live-view frames and the lens.
 3. Right after power-on press Effect (TTY Menu): it should open as soon as the camera reacts to keys.
 4. Use the camera as usual for a minute (menus, Recipes, a shot), then power off. Repeat once from a cold start
    (battery out 30 s).
 5. Copy `H:/tty/tty_log.txt` to the Mac.
 
-**Pass:** look visible from the first frames, menus work, no `ERROR` in the log; the log has
-`main: installed at hook(10), rc 0x00000000`, `recipes: early look (slot, IQ mode)` and the `hook:` timeline.
+**Pass:** menus work, no `ERROR` in the log; the log has `main: installed at hook(10), rc 0x00000000` and the
+`hook:` timeline.
 **Crash or hang at power-on:** battery out, switch on with the shutter half-pressed (stock), send the log.
 Send me: `tty_log.txt` and what you saw on the first frames.
 """),
@@ -202,38 +200,37 @@ Loader `rg2_v003.frm` SHA-256 `{LOADER_SHA}`
 2. Menu update as in F2 (check "Execute?" with *New Version 3.00* before Yes).
 3. "Firmware update complete." → OK → the camera switches off. Switch it on **with card L still in** (no `cfw/gr2_cfw.bin`): it must
    boot normally. Watch the lens: **one** smooth extension?
-4. Card root = `card/` (debug card, no `Startup.ttl`). Dial on a My Settings slot with a recipe. Power
+4. Card root = `card/` (debug card, no `Startup.ttl`). Dial on a My Settings slot. Power
    on a few times, once after a cold start (battery out 30 s). Watch the lens and the first live-view frames; open the
    TTY Menu (Effect).
 5. Skip key: **keep the shutter half-pressed until the LCD comes on** (the stub now reads it at ~0.3 s instead of
    ~30 ms) → stock camera, no TTY.
 6. Copy `H:/tty/tty_log.txt` to the Mac.
 
-**Pass:** no lens bounce in 3 and 4; recipe colours from the first frame; menus work; no `ERROR` in the log; the `hook:`
+**Pass:** no lens bounce in 3 and 4; menus work; no `ERROR` in the log; the `hook:`
 timeline starts at `0x00000003`; `main: installed at hook(10), rc 0x00000000`.
 **Rejected / "Error occurred.":** as F1a. **No LCD / hang:** battery out; skip key; then uninstall (U). No usable menu:
 card R + combo.
 Send me: `tty_log.txt`, whether the lens still bounces (with and without `cfw/gr2_cfw.bin`), and how the skip key behaved.
 """),
-    ("F6-iq-ready-look", "F6 · Recipe look before live view, faster boot (no flash)", {"card": ["debug"]}, """\
+    ("F6-iq-ready-hook", "F6 · The IQ-ready hook before live view, faster boot (no flash)", {"card": ["debug"]}, """\
 **Writes flash:** no (loader v2 from F5 stays).
 
 What changed (all on the card):
-- The look is written by a hook on the camera's own "IQ data loaded" call (section 5), right before live view
-  starts, instead of at section 10 when live view already runs (F5: colours came a moment after the first frames,
-  and writing them while live view ran held up the boot by 0.1–0.4 s).
+- TTY hooks the camera's own "IQ data loaded" call (section 5), right before live view starts, instead of doing
+  its boot work at section 10 when live view already runs.
 - The card is no longer unmounted after TTY is read (that F4 test did not help the lens and made the camera's
   own card mount ~0.2 s slower).
 
 Card root = `card/` (debug card, no `Startup.ttl`). Card R stays out.
 
-1. Dial on a My Settings slot with a recipe. Switch on a few times, once after a cold start (battery out 30 s).
+1. Dial on a My Settings slot. Switch on a few times, once after a cold start (battery out 30 s).
    Watch the first live-view frames and the lens.
-2. Once with the dial on P (no recipe): stock colours, normal start.
+2. Once with the dial on P: normal start.
 3. Use the camera for a minute (TTY Menu, Recipes, a shot), power off, copy `H:/tty/tty_log.txt` to the Mac.
 
-**Pass:** recipe colours on the very first frame; one smooth lens extension; no `ERROR`; in the log the `hook:` timeline
-has an `n = 0` entry (the IQ-ready call) followed by `recipes: early look`, and the LV frame there is still 0.
+**Pass:** one smooth lens extension; no `ERROR`; in the log the `hook:` timeline has an `n = 0` entry (the IQ-ready
+call), and the LV frame there is still 0.
 **Crash or hang at power-on:** battery out, switch on with the shutter half-pressed until the LCD comes on (stock),
 send the log.
 Send me: `tty_log.txt` and what you saw on the first frames.
@@ -248,7 +245,7 @@ off, from a hook on the power-off job's own "run Shutdown.ttl" call. `Shutdown.t
 Card root = `card/` (debug card). **Delete `H:/Shutdown.ttl`** from the card (otherwise the status is logged twice).
 Card R stays out.
 
-1. Switch on with the dial on a recipe slot, use the camera briefly (TTY Menu, a shot), switch off with the power
+1. Switch on with the dial on a My Settings slot, use the camera briefly (TTY Menu, a shot), switch off with the power
    button. Repeat once with the dial on P.
 2. Copy `H:/tty/tty_log.txt` to the Mac.
 
@@ -258,34 +255,29 @@ settings, key trace); the camera switches off as quickly as before; no `ERROR`; 
 LCD comes on (stock) and send the log.
 Send me: `tty_log.txt`.
 """),
-    ("F8-internal-config", "F8 · Config and recipe looks in internal memory D: (no flash)", {"card": ["debug"]}, """\
+    ("F8-internal-config", "F8 · Config in internal memory D: (no flash)", {"card": ["debug"]}, """\
 **Writes flash:** no. **Writes the camera's internal D: drive:** yes (files in `D:/CFW` only, next to the camera's own
 logs; Reset Settings clears them).
 
-What changed (all on the card): TTY keeps its settings and the looks of the recipes saved in MY1–MY3 in
+What changed (all on the card): TTY keeps its settings in
 `D:/CFW` (two copies with checksums, the older one is overwritten). `tty/config.txt` is no longer written; one from an
 older version is imported once.
 
 Card root = `card/` (debug card). Card R stays out.
 
-1. Power on. Save a recipe into a My Settings slot (Recipes → OK → MY1/2/3) and change one TTY Menu setting
-   (e.g. NR weak from), close the menu. Power off.
-2. Power on with the dial on that slot: recipe colours on the first frame, the setting kept. Power off.
-3. Replace the card's `tty/` folder with a fresh copy of `card/tty/` (as an update would): power on, the setting and
-   the slot's look are still there.
-4. Move that recipe's file out of `tty/recipes/` (keep it on the Mac). Power on with the dial on the slot: the look is
-   still on the first frame (from D:). Put the file back.
-5. Change a setting, close the menu and pull the battery right away. Power on: the camera and TTY start normally;
+1. Power on. Change one TTY Menu setting (e.g. NR weak from), close the menu. Power off.
+2. Power on: the setting kept. Power off.
+3. Replace the card's `tty/` folder with a fresh copy of `card/tty/` (as an update would): power on, the setting is
+   still there.
+4. Change a setting, close the menu and pull the battery right away. Power on: the camera and TTY start normally;
    the setting is either the old or the new value.
-6. Optional, console: `dir D:/CFW` lists `CFG_A.DAT`, `CFG_B.DAT`, `LOOK_A.DAT`, `LOOK_B.DAT` (a few hundred bytes to
-   ~1.2 KB each).
-7. Copy `H:/tty/tty_log.txt` to the Mac.
+5. Optional, console: `dir D:/CFW` lists `CFG_A.DAT`, `CFG_B.DAT` (a few hundred bytes each).
+6. Copy `H:/tty/tty_log.txt` to the Mac.
 
-**Pass:** 2–5 as described; no `ERROR` in the log; the log shows `config: D: (generation, entries)` at every start and
-`recipes: look cache saved to D:` only after a change.
+**Pass:** 2–4 as described; no `ERROR` in the log; the log shows `config: D: (generation, entries)` at every start.
 **Crash or hang at power-on:** battery out, switch on with the shutter half-pressed until the LCD comes on (stock),
 send the log.
-Send me: `tty_log.txt`, the `dir D:/CFW` output and what you saw in 2–5.
+Send me: `tty_log.txt`, the `dir D:/CFW` output and what you saw in 2–4.
 """),
     ("F8b-config-card-backup", "F8b · Settings back after a battery pull (card copy) (no flash)", {"card": ["debug"]}, """\
 **Writes flash:** no. F8 showed that the camera formats its internal D: drive on the first start after a battery pull
@@ -294,10 +286,9 @@ card and takes it when D: is empty.
 
 Card root = `card/` (debug card). Card R stays out.
 
-1. Power on. Save a recipe into MY1 and change one TTY Menu setting, close the menu. Normal power-off, power on: both
+1. Power on. Change one TTY Menu setting, close the menu. Normal power-off, power on: both
    kept.
-2. Change the setting again, close the menu, pull the battery. Power on with the dial on MY1: the recipe colours from
-   the first frame and the new setting are back.
+2. Change the setting again, close the menu, pull the battery. Power on: the new setting is back.
 3. Optional, console, right after step 2's start: `dir D:/` (expect only fresh `log` files and `CFW`).
 4. Normal power-off, power on once more; copy `H:/tty/tty_log.txt` to the Mac.
 
@@ -310,7 +301,7 @@ Send me: `tty_log.txt` and the `dir D:/` output.
 
 What changed (all on the card; finding 35):
 - The TTY settings (TAv cap, Auto ISO slowest/max/at max, Auto-Hi slowest shutter, Clarity, NR, Snap, TAv min, Auto
-  ISO in M) are applied during the boot, at the same moment as the recipe look (before live view), instead of at
+  ISO in M) are applied during the boot, at the IQ-ready call (before live view), instead of at
   ~2.3 s.
 - The TTY task starts while the camera finishes booting: frame lines/zebras, the Effect button and INFO work from
   about 1.2 s; the TTY Menu opens once the fonts are read (after the camera's own card mount, ~1.9 s), Recipes once the
@@ -390,7 +381,7 @@ Send me: what you saw in 2–6, and `tty_log.txt` if it exists.
 2. Camera off, USB cable to the Mac (charging / USB connection): behaves as stock; unplug, power on normally: TTY.
 3. Ten power-ons in a row (any mix of card in / out): no lens bounce, no hang.
 4. DEV → "Boot stock once": the next power-on is stock, the one after has TTY again.
-5. Put a recipe with a built-in's file name (e.g. an edited `portra.txt`) in `tty/recipes/`: Recipes shows your version.
+5. Put a recipe of your own in `tty/recipes/`: Recipes shows it.
 
 **Pass:** 1–5 as described; no `H:/tty/tty_log.txt`.
 Send me: what you saw in 1–5, and `tty_log.txt` if it exists.
@@ -423,21 +414,20 @@ Card root = `card/` (debug card, no `Startup.ttl`). Card R stays out.
    Save it: MENU → Save My Settings → **MY1**, name `EXPORT1`.
 2. Set an effect (Cross Process, Hue Magenta, Saturation -2), WB Daylight with a compensation, EV -1.0; save to
    **MY2**, name `EXPORT2`. If you use My Settings Box, save the same into a Box entry.
-3. Recipes → Portra 400 → OK → **MY3** → OK.
-4. TTY Menu → DEV → "Export settings to card" → OK. The row shows `N files in tty/export`.
-5. Power off. Copy `tty/export/` and `tty/tty_log.txt` to the Mac.
-6. Move `tty/export/my1.txt` into `tty/recipes/` (the rest stays on the Mac). Power on, DEV → Reload recipes.
-7. Recipes → `EXPORT1` → OK → **MY3** → OK. Dial on MY3: compare it with MY1 in the stock menus, page by page
+3. TTY Menu → DEV → "Export settings to card" → OK. The row shows `N files in tty/export`.
+4. Power off. Copy `tty/export/` and `tty/tty_log.txt` to the Mac.
+5. Move `tty/export/my1.txt` into `tty/recipes/` (the rest stays on the Mac). Power on, DEV → Reload recipes.
+6. Recipes → `EXPORT1` → OK → **MY3** → OK. Dial on MY3: compare it with MY1 in the stock menus, page by page
    (Image Settings and sliders, WB and its compensation, EV, DR, High-ISO NR and its Custom thresholds, ISO, ISO
-   AUTO-HI). Live view on MY3 shows stock Setting2 colours again (MY1 held no recipe look).
-8. DEV → "Export settings to card" again; copy `tty/export/my3.txt` and `tty/tty_log.txt` to the Mac.
+   AUTO-HI).
+7. DEV → "Export settings to card" again; copy `tty/export/my3.txt` and `tty/tty_log.txt` to the Mac.
 
-**Pass:** 4 shows the file count; the files are my1, my2, my3 (with Portra's look keys and a comment naming
-PORTRA.TXT), live, set1, set2 (+ box0N, fxNN where used); every value of step 1 appears in my1.txt; in 7 every
-compared page of MY3 equals MY1 (shooting mode, focus etc. stay MY3's); my3.txt from step 8 has the same keys as
+**Pass:** 3 shows the file count; the files are my1, my2 (+ my3 if saved), live, set1, set2 (+ box0N, fxNN where
+used); every value of step 1 appears in my1.txt; in 6 every compared page of MY3 equals MY1 (shooting mode, focus
+etc. stay MY3's); my3.txt from step 7 has the same keys as
 my1.txt apart from the comments; no `ERROR` in the log.
 **Fail:** the row shows an error, a value differs, or a file is missing: keep the card as it is.
-Send me: `tty/export/` from 5 and 8, `tty_log.txt`, and what differed in 7 (a photo of the page).
+Send me: `tty/export/` from 4 and 7, `tty_log.txt`, and what differed in 6 (a photo of the page).
 """),
     ("U-uninstall", "U · Uninstall (back to stock 3.00)", {"card": ["stock"]}, f"""\
 **Writes flash:** yes, the stock firmware (any time after F2).

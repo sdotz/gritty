@@ -7,8 +7,7 @@
  * come from src/settings.c (rows grouped by function); INFO (read-only,
  * refreshed every second) and DEV (OK runs an action) from src/info.c.
  *
- * Recipes (filmstrip): live view on top previews the selected recipe's colour;
- * Left/Right browse, OK picks a My Settings slot (Left/Right MY1..MY3, OK
+ * Recipes (filmstrip): Left/Right browse, OK picks a My Settings slot (Left/Right MY1..MY3, OK
  * saves the recipe into it, Up/Down back).
  *
  * Both: Effect closes (and saves the config); a shutter press closes and
@@ -246,65 +245,17 @@ static void upper(char *dst, const char *src, int max) {
     dst[i] = 0;
 }
 
-/* Filmstrip swatch: four soft colours, one per hue quadrant of the camera's
- * hue-sector stage (magenta, red, green, cyan-blue), as Standard renders them,
- * passed through the recipe's look: colour matrix and that colour's hue sector
- * in linear light (gamma 2), then tone curves and post matrix in display
- * space. The change from Standard is exaggerated SWATCH_GAIN times so each look
- * reads at a glance. Exact colours via overlay-owned palette entries. */
-#define SWATCH_GAIN 2
+/* Filmstrip swatch: four soft colours (magenta, red, green, cyan-blue), grey for
+ * B&W bases, dimmed off the selection. Exact colours via overlay-owned palette entries. */
 static const uint8_t SWATCH_BASE[4][3] = { {200, 135, 190}, {215, 125, 110}, {125, 180, 125}, {115, 165, 205} };
 
-/* Hue sector 0..11 of an RGB colour: 30-degree steps of atan2(Cr, Cb) from +Cb
- * (sectors 0-2 magenta, 3-5 red/yellow, 6-8 green, 9-11 cyan/blue; finding 20). */
-static int hue_sector(const uint8_t *c) {
-    int y = (77 * c[0] + 150 * c[1] + 29 * c[2]) >> 8, cb = c[2] - y, cr = c[0] - y, q, x, h;
-    if (cr >= 0 && cb >= 0) { q = 0; x = cb; h = cr; }
-    else if (cr >= 0)       { q = 1; x = cr; h = -cb; }
-    else if (cb < 0)        { q = 2; x = -cb; h = -cr; }
-    else                    { q = 3; x = -cr; h = cb; }
-    return 3 * q + (h * 256 < x * 148 ? 0 : h * 256 < x * 443 ? 1 : 2);   /* tan 30, tan 60 */
-}
-
-static int isqrt(uint32_t v) {
-    uint32_t r = 0, bit = 1u << 30;
-    while (bit > v) bit >>= 2;
-    while (bit) {
-        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; } else r >>= 1;
-        bit >>= 2;
-    }
-    return (int)r;
-}
-
-static int clamp255(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
-
-static void swatch(const look_t *l, int mono, int band, int dim, uint8_t out[3]) {
+static void swatch(int mono, int band, int dim, uint8_t out[3]) {
     const uint8_t *c = SWATCH_BASE[band];
-    int v[3] = { c[0], c[1], c[2] }, o[3];
-    if (mono) {
-        v[0] = v[1] = v[2] = (77 * c[0] + 150 * c[1] + 29 * c[2]) >> 8;
-    } else if (l) {
-        int lin[3] = { v[0] * v[0], v[1] * v[1], v[2] * v[2] };
-        const int16_t *ms[2] = { (l->flags & LOOK_MATRIX) ? l->matrix : 0,
-                                 (l->flags & LOOK_HUE) ? l->hue[hue_sector(c)] : 0 };
-        for (int s = 0; s < 2; s++) {
-            if (!ms[s]) continue;
-            int t[3];
-            for (int r = 0; r < 3; r++) t[r] = (ms[s][3 * r] * lin[0] + ms[s][3 * r + 1] * lin[1] + ms[s][3 * r + 2] * lin[2]) >> 7;
-            for (int r = 0; r < 3; r++) lin[r] = t[r] < 0 ? 0 : t[r] > 65025 ? 65025 : t[r];
-        }
-        for (int r = 0; r < 3; r++) v[r] = isqrt((uint32_t)lin[r]);
-        if (l->flags & LOOK_TONE)
-            for (int r = 0; r < 3; r++) v[r] = look_tone_at(l->tone[r], v[r]);
-        if (l->flags & LOOK_POST) {
-            int p[3];
-            for (int r = 0; r < 3; r++)
-                p[r] = clamp255((l->post[3 * r] * v[0] + l->post[3 * r + 1] * v[1] + l->post[3 * r + 2] * v[2]) >> 7);
-            for (int r = 0; r < 3; r++) v[r] = p[r];
-        }
+    int y = (77 * c[0] + 150 * c[1] + 29 * c[2]) >> 8;
+    for (int r = 0; r < 3; r++) {
+        int v = mono ? y : c[r];
+        out[r] = (uint8_t)(dim ? (v * 200) >> 8 : v);
     }
-    for (int r = 0; r < 3; r++) o[r] = clamp255(c[r] + SWATCH_GAIN * (v[r] - c[r]));
-    for (int r = 0; r < 3; r++) out[r] = (uint8_t)(dim ? (o[r] * 200) >> 8 : o[r]);
 }
 
 /* Palette slot of recipe i's swatches: by recipe, not by frame position, so a
@@ -321,12 +272,11 @@ static int swatch_slot(int i) {
 static void recipes_palette(void) {
     osd_pal_user(PAL_FILM, 29, 29, 29, FILM_ALPHA);
     for (int k = -FILM_FRAMES; k <= FILM_FRAMES; k++) {
-        int i = g_recipe_sel + k, mono = 0;
+        int i = g_recipe_sel + k;
         if (i < 0 || i >= g_recipe_n) continue;
-        const look_t *l = recipes_look(i, &mono);
         for (int b = 0; b < 4; b++) {
             uint8_t rgb[3];
-            swatch(l, mono, b, k != 0, rgb);
+            swatch(recipes_mono(i), b, k != 0, rgb);
             osd_pal_user(swatch_slot(i) * 4 + b, rgb[0], rgb[1], rgb[2], 15);
         }
     }
@@ -376,7 +326,7 @@ static int strip_top(int h) {
     return (bottom > h ? h : bottom) - STRIP_GAP - STRIP_H;
 }
 
-/* "PORTRA 400   APPLY TO [MY1] [MY2] [MY3]" while choosing a slot, or the result
+/* "STREET   APPLY TO [MY1] [MY2] [MY3]" while choosing a slot, or the result
  * of the last apply until the next key. */
 static void render_band(int w, int y) {
     if (g_apply_slot < 0 && !g_status) return;
@@ -433,7 +383,7 @@ static void render_strip(int w, int y) {
 static void render_recipes(void) {
     int w = osd_width(), h = osd_height(), y = strip_top(h);
     recipes_palette();
-    osd_fill(0, 0, w, h, OSD_TRANSPARENT);       /* live view (previewing the recipe) */
+    osd_fill(0, 0, w, h, OSD_TRANSPARENT);       /* live view */
     render_band(w, y - BAND_H - 4);
     render_strip(w, y);
 }
@@ -447,7 +397,6 @@ static void key_recipes(uint32_t id) {
         default: return;
         }
         g_status = 0;
-        recipes_preview(g_recipe_sel);
     } else {
         switch (id) {
         case KEY_LEFT:  g_apply_slot = g_apply_slot == 0 ? 2 : g_apply_slot - 1; break;
@@ -488,13 +437,11 @@ static void open_ui(int menu) {
     g_menu = menu;
     g_apply_slot = -1;
     g_status = 0;
-    if (menu == CFW_MENU_RECIPES) recipes_preview(g_recipe_sel);
     render();
     DBG_HEX("ui: open menu", (uint32_t)menu);
 }
 
 static void close_ui(void) {
-    if (g_menu == CFW_MENU_RECIPES) recipes_preview(-1);
     cfw_input_capture(0);
     osd_close();
     g_menu = -1;

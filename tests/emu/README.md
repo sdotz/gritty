@@ -39,7 +39,8 @@ string resolver, the patched Effect, IQ-ready and power-off BL sites); executing
 raises with the address.
 
 **Scenarios** (`run.py`), each on a fresh boot (`_start` from the window, stage 2 from `H:/tty/tty_main.bin`,
-then one `cfw_task_poll` with every boot phase open: settings, recipes, look, fonts):
+then one `cfw_task_poll` with every boot phase open: settings, recipes, fonts). The card carries the test
+recipes built in `run.py` (`CARD_RECIPES`: stock keys only; the repository ships none):
 
 - `boot`: rc 0; both stock BLs retargeted to the veneers, veneer targets = hooks; Effect press/hold through
   the patched sites (TTY values counted, others reach the stock function); "TTY Menu"/"Recipes" via the stock
@@ -48,26 +49,22 @@ then one `cfw_task_poll` with every boot phase open: settings, recipes, look, fo
   Auto-Hi shutter and Clarity props restored; INFO values and the 1 s cell refresh.
 - `snap`: 1m -> 0.7 m, 1.5m -> 1.2 m (tables, literals, code halfwords, labels), back to STOCK.
 - `afaux`: AF assist WITH FLASH: `Prop_Get(0x1D0)` through the TTY getter (the `Prop_Get` stub tail-calls a getter slot that differs from stock) and the AF parameter entry (stub of the stock setter `0xA016A57C`) off while the flash is down, the camera's value while it is up, off with a conversion lens, a stale entry corrected at the next poll, the getter slot cleared and the camera's value back on STOCK; no property written.
-- `recipes`: previewing each recipe repoints only Setting2's IQ lists (matrix, hue, tone, YCbCr), matrix
-  record value, Stock after the last recipe (no look, Right stops there), close restores IQ RAM, apply to MY2
-  (slot file, name cache, config `rc2.*`), dial shows the slot look, reboot with that config restores it, also
-  from the look cache without the file. Stock on MY2 with the dial on it and every recipe property of the slot
-  file off its factory value: previewing Stock shows no look although MY2 has one; applying it puts every
+- `recipes`: browsing every recipe and applying one leave IQ RAM exactly as loaded (TTY writes no image
+  processing), Stock after the last recipe (Right stops there), apply to MY2 (slot file, name cache, box link).
+  Stock on MY2 with the dial on it and every recipe property of the slot file off its factory value: applying it puts every
   property a recipe can set (EFFECT, IMAGE_SETTINGS, the image-setting arrays of all colour modes, NR and its
   thresholds, EV comp, WB mode, WB comp, Kelvin, ISO, ISO AUTO-HI max/min/shutter, DR) and the name back to the
-  firmware defaults in the file and live, changes no other slot property, clears the name cache, box link and
-  `rc2.*`, shows no look, and none after a reboot. The defaults table is spot-checked against finding 19 §1.3.
+  firmware defaults in the file and live, changes no other slot property, clears the name cache and box link. The defaults table is spot-checked against finding 19 §1.3.
 - `palette`: entries 224-251 only, both banks equal while open, stock after close, no shown overlay pixel
   switching between a stock and an overlay colour at a bank flip (the green flash, on opening and closing), a
-  scroll reprograms at most 12 entries; ISP mutex balanced.
+  scroll reprograms at most 12 entries.
 - `dev`: console OFF → ON with Wi-Fi off → ON reachable (listening socket, Wi-Fi on) → OFF (socket closed, printf hook
   removed) → on again, never touching Wi-Fi (no `Msg_Post`, prop `0x1E8` unchanged), no stock telnetd, one
   `TTYcon` task; Wi-Fi name and password in one row; IQ dump (0x2FAA0 bytes), recipe reload, screenshot BMP (921654
   bytes, pixel-exact against LV + OSD).
 - `pattern`: DEV test pattern row OFF → RUNNING (menu closed, 1.5 s pending) → ON → OFF.
-- `recipe-files`: every file in `recipes/` and the look-stage test recipes built in `run.py` (matrix, `tone`,
-  `tone_r`, hue sectors, post matrix) parse; list sorted by name, then Stock, also after card recipes named
-  "zzz" and "Stock" (and the `~Test` ones); each entry previews its look stages in Setting2, the last none.
+- `recipe-files`: the card recipes parse; list sorted by name, then Stock, also after card recipes named "zzz"
+  and "Stock"; a file with a former look key (`matrix`) is rejected with one ERROR line.
 - `view`: Frame lines XPan from the VIEW tab stamped into the shown full-plane buffer (mask/line rows exact),
   restamped after a stock flip to the other buffer; zebras (Y >= 252 on the LV ramp) stripe only the hot
   cells, cold cells restored from the stock canvas + frame; OFF clears and requests a stock redraw; nothing
@@ -82,23 +79,20 @@ then one `cfw_task_poll` with every boot phase open: settings, recipes, look, fo
   from the TSK table; `heap` walk bounded; `mem` bytes and DRAM bounds; `status`; truncation; one telnet
   session through `session()` with scripted `recv` (option bytes skipped, DEL, empty lines, `exit`).
   Socket setup/accept are not modelled.
-- `export`: MY1 (Setting2, Kelvin WB with compensation, +0.7 EV, custom NR, ISO, AUTO-HI; linked to Portra by the
-  config), MY2 (Cross Process, a name with `#`), Box 1 (Hi-Contrast B&W contrast −2, manual WB, a 1/2-step EV) and
+- `export`: MY1 (Setting2, Kelvin WB with compensation, +0.7 EV, custom NR, ISO, AUTO-HI), MY2 (Cross Process, a name with `#`), Box 1 (Hi-Contrast B&W contrast −2, manual WB, a 1/2-step EV) and
   Box 3 (Shift Crop, no name) as slot files, MY3 and the other boxes never saved, live Setting1 with changed
   sliders, a changed Positive Film and the TTY Clarity strength 9 in force. DEV "Export settings to card" writes
   exactly my1/my2/box01/box03/live/set1/set2/fx09 with the expected keys (manual WB and the EV as comments, the `#`
   replaced, no `fx16` because the camera's Clarity is the factory one), ASCII CRLF ≤ 4094 bytes, nothing at boot,
-  no slot file or property changed, every file call in the TTY task within its stack; my1.txt carries Portra's look
-  keys (same look as portra.txt), no other file any; with MY1 linked to Vision3 500T instead, my1.txt has its look.
+  no slot file or property changed, every file call in the TTY task within its stack.
   No card: "no card", nothing written. `export_run` on an 8 KB stack trips the stack check. Round trip: every file
   from `tty/recipes` applied to MY3 sets each property its keys name to the source value, its name, and nothing
-  else; TTY parses my1.txt to Portra's look and MY3 then holds `MY1.TXT`. Console `export` with the dial on MY1
-  (TTYcon waits in `Task_Delay`, the TTY task runs it): 7 files, written by the TTY task, live.txt with Portra's
-  look, set1.txt from `B:/P_COMMON.bin`; without the TTY task the console gives up after its wait.
+  else. Console `export` with the dial on MY1
+  (TTYcon waits in `Task_Delay`, the TTY task runs it): 7 files, written by the TTY task, set1.txt from `B:/P_COMMON.bin`; without the TTY task the console gives up after its wait.
 - `loader`: stage-1 loader ABI v1 header (`b`, "GRL1", hook entry); a full boot through `cfw_ldr_hook(n,
-  &ldr_state)` over the shooting section order with Portra remembered for MY2, Clarity 9 configured and the dial
+  &ldr_state)` over the shooting section order with Clarity 9 configured and the dial
   on MY2 (slot Clarity 5): AE_F is zero until CapInit(5); the IQ-ready BL is patched at hook(5) and the patched
-  stock BL applies the settings (Clarity 9) and the MY2 look, not before; the Effect BL is patched at hook(10);
+  stock BL applies the settings (Clarity 9), not before, and IQ RAM stays as loaded; the Effect BL is patched at hook(10);
   the TTY task is created once at hook(10) and polled between hooks: nothing before JobSystem step 10, fonts
   only after the hook after hook(9), the late phase (settings_init, saves) only after `cfw_main`, which then
   records MY2's Clarity 5 as the stock value; nothing is written to H: before step 13; `cfw_main` installs and
@@ -114,12 +108,12 @@ then one `cfw_task_poll` with every boot phase open: settings, recipes, look, fo
   `scripts/emu_release.py`) with the shooting order and the CapInit(5) world of `loader`. Every boot: stage 1 from A:
   by the stub, stage 2 by two `LoadFile` calls of stage 1, fonts from `A:/cfw/fonts` by the early TTY task, and no
   H: access at all before JobSystem step 13 (hooks and the early task). First boot, D: empty, no A: recipes, card
-  with a config (Clarity 9, MY2 = Portra), a card `portra.txt` with another name, an own recipe and a broken one:
-  Clarity stays 5 and no look at the IQ-ready call (`settings_early` skipped); after the late phase Clarity 9,
-  config on D: and the card copy, `A:/cfw/recipes/` listed, the recipe list = the card's two plus Stock, MY2's
-  look shown, look cache on D:, and the log holds only ERROR lines about the broken recipe. Second boot with that
-  D: and no card: Clarity 9 and MY2's look at the IQ-ready call (look cache), only Stock listed, no log write.
-  Third boot with two recipe files added to A: and the card's `portra.txt`: the card file replaces the A: one
+  with a config (Clarity 9), a card `street.txt` with another name, an own recipe and a broken one:
+  Clarity stays 5 at the IQ-ready call (`settings_early` skipped); after the late phase Clarity 9,
+  config on D: and the card copy, `A:/cfw/recipes/` listed, the recipe list = the card's two plus Stock, IQ RAM
+  as loaded, and the log holds only ERROR lines about the broken recipe. Second boot with that
+  D: and no card: Clarity 9 at the IQ-ready call, only Stock listed, no log write.
+  Third boot with two recipe files added to A: and the card's `street.txt`: the card file replaces the A: one
   (both read). Stage 1 with one flipped bit (in its zero padding) or truncated to 0x7000 bytes: only the first hook runs,
   `ldr_state` 6, no allocation, no task, no file access besides the stub's, the ERROR line in stage 1's RAM log
   buffer.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Removed everything beyond the camera's own image processing: the film recipes (spektrafilm fits, Rangefinder,
+  Mono looks), the look keys (`matrix`, `tone*`, `post_matrix`, `hue1`–`hue12`) and the engine that wrote them into
+  the image-processing tables, the MY-slot look cache on D:, and the site's LUT converter. Recipes now hold only
+  values the stock menus offer (image settings and sliders, WB, exposure, DR, NR, ISO); a file with a look key is
+  skipped and named in the log. No recipes ship: write your own or export your presets. Leftover
+  `D:/CFW/LOOK_A.DAT`/`LOOK_B.DAT` and `rcK.*` config keys from older versions are ignored.
+
 ## v1.2.0
 
 - TTY Menu, FOCUS: *AF assist light* STOCK / WITH FLASH. With the camera's AF Auxiliary Light on, WITH FLASH

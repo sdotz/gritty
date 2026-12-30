@@ -1,4 +1,4 @@
-/* Film recipes (findings 18, 19, 20). TTY task only.
+/* Recipes (findings 18, 19). TTY task only.
  *
  * A recipe is an ASCII text file in H:/tty/recipes with `key=value` lines
  * (# comments, CRLF). The rom build (release firmware) lists the recipes in
@@ -6,36 +6,20 @@
  * a card file with the same 8.3 name replaces an A: one. README "Recipes" documents
  * the keys. Applying a recipe writes it into a My Settings slot file (MY1..MY3): the
  * slot keeps its other settings, the recipe's properties and the slot name change.
- * The recipe's look (colour matrix, hue sectors, tone curves, post matrix;
- * include/look.h) is not part of a slot: the config remembers which recipe file
- * each slot holds, and src/look.c shows that look in IQ RAM while the slot is
- * selected and the recipe's base mode is active (or the previewed recipe while
- * the Recipes overlay is open).
- *
  * The list always ends with "Stock", not a file: applying it puts every property
- * a recipe can set back to its factory value in the slot (and the slot name),
- * and forgets the slot's recipe, so the slot renders with the stock IQ data.
- *
- * The three slot looks are also cached on D:/CFW (src/store.c, finding 34): the
- * loader's first hook reads them from NAND, so the look is ready before the
- * first frame without reading recipe files, and a slot keeps its look when its
- * recipe file is no longer on the card.
+ * a recipe can set back to its factory value in the slot (and the slot name).
  *
  * recipes_format is the parser's inverse (src/export.c writes the camera's presets
  * as recipe files): every key it writes parses back to the property value it read. */
 #include <stddef.h>
 #include <stdint.h>
-#include "look.h"
 #include "recipes.h"
 #include "cfw.h"
 #include "cfw_log.h"
-#include "config.h"
 #include "gr2_fmt.h"
 #include "gr2_hw.h"
-#include "store.h"
 
 void *memset(void *dst, int c, size_t n);              /* src/mem.c */
-void *memcpy(void *dst, const void *src, size_t n);
 
 #define DIR_PATH  "H:/tty/recipes"
 #define ROM_DIR   "A:/cfw/recipes/"      /* rom: FindFirst on A: matches a raw path prefix (finding 29 §3) */
@@ -90,7 +74,6 @@ void *memcpy(void *dst, const void *src, size_t n);
 #define K_TONE  0x020
 #define K_CLAR  0x040
 #define K_GLOSS 0x080
-#define K_LOOK  0x100   /* modes whose IQ stages TTY can replace (include/look.h) */
 #define K_SCHV  (K_SAT | K_CON | K_SHARP | K_VIG)
 
 typedef struct {
@@ -101,10 +84,10 @@ typedef struct {
 } base_t;
 
 static const base_t BASES[] = {
-    { "standard",      0,  0, K_LOOK },
-    { "vivid",         1,  0, K_LOOK },
-    { "setting1",      3,  0, K_SCHV | K_LOOK },
-    { "setting2",      4,  0, K_SCHV | K_LOOK },
+    { "standard",      0,  0, 0 },
+    { "vivid",         1,  0, 0 },
+    { "setting1",      3,  0, K_SCHV },
+    { "setting2",      4,  0, K_SCHV },
     { "bright",        2,  1, K_SCHV },
     { "bw",            5,  1, K_CON | K_SHARP | K_VIG },
     { "bw_te",         6,  1, K_TONE | K_SCHV },
@@ -156,7 +139,6 @@ typedef struct {
     int16_t kelvin;
     uint32_t nr_sv[3];     /* custom NR thresholds (Sv or GR2_SV_OFF), 0 = unset */
     uint32_t sv, ah_max, ah_min, ah_tv;   /* ISO, AUTO-HI max / min / slowest shutter, 0 = unset */
-    look_t look;
 } recipe_t;
 
 typedef struct {
@@ -164,16 +146,7 @@ typedef struct {
     char path[PATH_LEN];   /* where it is read from: H:/tty/recipes/<sfn> or (rom) A:/cfw/recipes/<name>; "" Stock */
     char name[NAME_LEN];
     const base_t *base;
-    look_t look;
 } entry_t;
-
-/* One MY slot's look cache entry; all bytes are defined (fill_early), so entries compare bytewise. */
-typedef struct {
-    char sfn[13];      /* recipe file the slot holds (config rcK.*), "" none */
-    int8_t ok;         /* look present */
-    int8_t mode;       /* the recipe's base colour mode */
-    look_t look;
-} early_t;
 
 static const char *g_names[RECIPES_MAX + 1];
 static int g_n;                        /* list entries: the recipe files, then Stock */
@@ -183,7 +156,6 @@ typedef struct {
     char buf[4096];        /* one recipe file */
     gr2_find_t find;
     recipe_t r;
-    early_t cache[N_SLOTS];   /* the look cache as it should be (cache_update) */
 } work_t;
 static work_t *W;
 #define g_list (W->list)
@@ -296,22 +268,6 @@ static int read_file(const char *path) {
     return n;
 }
 
-/* "a,b,c,..." -> n integers in lo..hi */
-static int parse_list(const char *v, int n, int lo, int hi, int16_t *out) {
-    for (int i = 0; i < n; i++) {
-        char num[8];
-        int len = 0, x;
-        while (*v == ' ') v++;
-        while (*v && *v != ',' && len < 7) num[len++] = *v++;
-        num[len] = 0;
-        while (len && num[len - 1] == ' ') num[--len] = 0;
-        if (parse_int(num, &x) || x < lo || x > hi) return -1;
-        out[i] = (int16_t)x;
-        if (i < n - 1 && *v++ != ',') return -1;
-    }
-    return *v ? -1 : 0;
-}
-
 static int set_key(recipe_t *r, const char *k, const char *v) {
     const base_t *b = r->base;
     if (str_eq(k, "name")) { copy_str(r->name, v, NAME_LEN); return r->name[0] ? 0 : -1; }
@@ -360,43 +316,6 @@ static int set_key(recipe_t *r, const char *k, const char *v) {
         for (int i = 0; i < N_TV; i++)
             if (str_eq(TV_NAME[i], v)) { r->ah_tv = 0x30u + 16u * (uint32_t)i; return 0; }
         return -1;
-    }
-    if (!(b->keys & K_LOOK)) return -1;                  /* look keys need a matrix-rendered mode */
-    look_t *l = &r->look;
-    int16_t t[LOOK_KNOTS];
-    if (str_eq(k, "matrix")) {
-        if (parse_list(v, 9, -511, 511, l->matrix)) return -1;
-        l->flags |= LOOK_MATRIX;
-        return 0;
-    }
-    if (str_eq(k, "post_matrix")) {
-        if (parse_list(v, 9, -511, 511, l->post)) return -1;
-        l->flags |= LOOK_POST;
-        return 0;
-    }
-    if (k[0] == 't' && k[1] == 'o' && k[2] == 'n' && k[3] == 'e') {   /* tone, tone_r/g/b */
-        int ch = !k[4] ? -1 : (k[4] == '_' && !k[6]) ? (k[5] == 'r' ? 0 : k[5] == 'g' ? 1 : k[5] == 'b' ? 2 : 3) : 3;
-        if (ch == 3 || parse_list(v, LOOK_KNOTS, 0, 255, t)) return -1;
-        if (!(l->flags & LOOK_TONE))                     /* unset channels: Standard (identity) */
-            for (int c = 0; c < 3; c++)
-                for (int i = 0; i < LOOK_KNOTS; i++) l->tone[c][i] = (uint8_t)(i == 32 ? 255 : 8 * i);
-        for (int c = 0; c < 3; c++)
-            if (ch < 0 || ch == c)
-                for (int i = 0; i < LOOK_KNOTS; i++) l->tone[c][i] = (uint8_t)t[i];
-        l->flags |= LOOK_TONE;
-        return 0;
-    }
-    if (k[0] == 'h' && k[1] == 'u' && k[2] == 'e' && k[3] >= '1' && k[3] <= '9') {   /* hue1..hue12 */
-        int s = k[3] - '0';
-        if (k[4] >= '0' && k[4] <= '9' && !k[5]) s = s * 10 + (k[4] - '0');
-        else if (k[4]) return -1;
-        if (s > LOOK_SECTORS) return -1;
-        if (!(l->flags & LOOK_HUE))                      /* unset sectors: unchanged */
-            for (int q = 0; q < LOOK_SECTORS; q++)
-                for (int i = 0; i < 9; i++) l->hue[q][i] = (int16_t)(i % 4 == 0 ? 128 : 0);
-        if (parse_list(v, 9, -511, 511, l->hue[s - 1])) return -1;
-        l->flags |= LOOK_HUE;
-        return 0;
     }
     return -1;   /* unknown key */
 }
@@ -479,200 +398,6 @@ static void sort_list(void) {
         }
         g_list[j] = t;
     }
-}
-
-/* ---- look cache on D: --------------------------------------------------------------- */
-
-static early_t g_early[N_SLOTS];
-static int g_cache_loaded;
-static int g_cache_stale;              /* g_early differs from the D: copy (or there is none) */
-static store_t g_cache = { { "D:/CFW/LOOK_A.DAT", "D:/CFW/LOOK_B.DAT" }, 0x47524C4Bu /* "GRLK" */, 0, -1 };
-
-static void cache_load(void) {
-    if (g_cache_loaded) return;
-    g_cache_loaded = 1;
-    if (store_load(&g_cache, g_early, sizeof(g_early)) == (int)sizeof(g_early)) return;
-    memset(g_early, 0, sizeof(g_early));
-    g_cache_stale = 1;
-}
-
-/* e = slot entry for file sfn with recipe base mode `mode` and look l; every byte defined. */
-static void fill_early(early_t *e, const char *sfn, int mode, const look_t *l) {
-    memset(e, 0, sizeof(*e));
-    copy_str(e->sfn, sfn, sizeof(e->sfn));
-    e->ok = l->flags != 0;
-    e->mode = (int8_t)mode;
-    e->look.flags = l->flags;
-    memcpy(e->look.matrix, l->matrix, sizeof(l->matrix));
-    memcpy(e->look.post, l->post, sizeof(l->post));
-    memcpy(e->look.hue, l->hue, sizeof(l->hue));
-    memcpy(e->look.tone, l->tone, sizeof(l->tone));
-}
-
-/* ---- which look is shown ---------------------------------------------------------- */
-
-#define PREVIEW 100                    /* g_shown value: 100 + recipe index */
-static int8_t g_slot_recipe[N_SLOTS] = { -1, -1, -1 };   /* g_list index per MY slot, -1 none */
-static int g_preview = -1;             /* recipe previewed while the Recipes overlay is open */
-static int g_shown = -1;               /* -1 stock, 0..2 slot, PREVIEW + i; -2 = re-apply */
-static int g_shown_mode = -1;          /* IQ mode the look is shown in */
-
-/* Slot k's look and base mode: from its recipe file, else from the cache (file not on the card). */
-static const look_t *slot_look(int k, int *mode) {
-    if (g_slot_recipe[k] >= 0) {
-        const entry_t *e = &g_list[g_slot_recipe[k]];
-        *mode = e->base->mode;
-        return &e->look;
-    }
-    if (g_early[k].ok) {
-        *mode = g_early[k].mode;
-        return &g_early[k].look;
-    }
-    return 0;
-}
-
-/* What to show: stock while Stock is previewed, the previewed recipe (overlay
- * open, in the current colour mode if TTY can change it), else the recipe
- * of the active MY slot while its base mode is active, else stock. */
-static int wanted(uint32_t cm, int *k5) {
-    *k5 = look_mode(cm);
-    if (g_preview >= 0 && is_stock(g_preview)) return -1;
-    if (g_preview >= 0 && g_list[g_preview].look.flags && *k5 >= 0) return PREVIEW + g_preview;
-    int k = (int)GR2_FN_PROP_GET_RAW(GR2_PROPID_MYSETTING) - 1, mode;
-    if (k >= 0 && k < N_SLOTS) {
-        const look_t *l = slot_look(k, &mode);
-        if (l && l->flags && cm == (uint32_t)mode) return k;
-    }
-    return -1;
-}
-
-void recipes_poll(void) {
-    int k5, mode, want = wanted(GR2_FN_PROP_GET(GR2_PROPID_COLOR_MODE), &k5);
-    if (want == g_shown && (want < 0 || k5 == g_shown_mode)) return;
-    const look_t *l = want < 0 ? 0 : want >= PREVIEW ? &g_list[want - PREVIEW].look : slot_look(want, &mode);
-    if (look_apply(l, k5) != 0) return;   /* IQ data not ready yet: retry at the next poll */
-    g_shown = want;
-    g_shown_mode = k5;
-    DBG_HEX2("recipes: look now for (-1 stock, 0-2 slot, 100+ preview; IQ mode)", (uint32_t)want, (uint32_t)k5);
-}
-
-void recipes_preview(int i) {
-    g_preview = (i >= 0 && i < g_n) ? i : -1;
-    recipes_poll();
-}
-
-/* ---- config: recipe file per slot (rcK.0..2 = 8.3 name, 4 characters per word) ----- */
-
-static void slot_key(char *key, int k, int w) {
-    key[0] = 'r'; key[1] = 'c'; key[2] = (char)('1' + k); key[3] = '.'; key[4] = (char)('0' + w); key[5] = 0;
-}
-
-static void save_slot(int k, const char *sfn) {
-    char key[6];
-    for (int w = 0, i = 0; w < 3; w++) {
-        uint32_t v = 0;
-        for (int c = 0; c < 4; c++) {
-            uint8_t ch = (uint8_t)(i < 12 ? sfn[i] : 0);
-            if (ch) i++;
-            v = (v << 8) | ch;
-        }
-        slot_key(key, k, w);
-        if (v || cfg_has(key)) cfg_set(key, v);   /* a missing key reads as 0 */
-    }
-}
-
-/* The 8.3 name of the recipe file remembered for slot k; 0 if none. */
-static int slot_sfn(int k, char sfn[13]) {
-    char key[6];
-    for (int w = 0; w < 3; w++) {
-        slot_key(key, k, w);
-        uint32_t v = cfg_get(key, 0);
-        for (int c = 0; c < 4; c++) sfn[4 * w + c] = (char)(v >> (24 - 8 * c));
-    }
-    sfn[12] = 0;
-    return sfn[0] != 0;
-}
-
-static void load_slot(int k) {
-    char sfn[13];
-    g_slot_recipe[k] = -1;
-    if (!slot_sfn(k, sfn)) return;
-    for (int i = 0; i < g_n; i++)
-        if (str_eq(g_list[i].sfn, sfn)) {
-            g_slot_recipe[k] = (int8_t)i;
-            return;
-        }
-    if (g_early[k].ok && str_eq(g_early[k].sfn, sfn))
-        DBG_HEX("recipes: recipe file of MY slot not on the card, cached look kept, slot", (uint32_t)(k + 1));
-    else
-        ERR_HEX("recipes: recipe file of MY slot no longer on the card, slot", (uint32_t)(k + 1));
-}
-
-/* Make the D: cache match the config's slot recipes: from the scanned files where present,
- * else keep the cached entry for that file; save only if it changed. */
-static void cache_update(void) {
-    early_t *want = W->cache;
-    for (int k = 0; k < N_SLOTS; k++) {
-        char sfn[13];
-        if (!slot_sfn(k, sfn)) {
-            memset(&want[k], 0, sizeof(want[k]));
-        } else if (g_slot_recipe[k] >= 0) {
-            const entry_t *e = &g_list[g_slot_recipe[k]];
-            fill_early(&want[k], sfn, e->base->mode, &e->look);
-        } else if (g_early[k].ok && str_eq(g_early[k].sfn, sfn)) {
-            want[k] = g_early[k];
-        } else {
-            memset(&want[k], 0, sizeof(want[k]));
-        }
-    }
-    const uint8_t *a = (const uint8_t *)want, *b = (const uint8_t *)g_early;
-    uint32_t i = 0;
-    while (i < sizeof(g_early) && a[i] == b[i]) i++;
-    if (i == sizeof(g_early) && !g_cache_stale) return;
-    memcpy(g_early, want, sizeof(g_early));
-    if (store_save(&g_cache, g_early, sizeof(g_early)) != 0) {
-        ERR("recipes: cannot write the look cache to D:/CFW");
-        return;
-    }
-    g_cache_stale = 0;
-    DBG_HEX("recipes: look cache saved to D:, generation", g_cache.gen);
-}
-
-/* ---- early look (flashed loader, boot-task hooks; M10c) ------------------------------- */
-
-/* First loader hook: the slot looks from the D: cache; a slot the cache does not hold
- * (or holds for another file) is read from its recipe file if the card is there (not rom). */
-void recipes_early_load(void) {
-    if (!W) W = GR2_FN_MEMORY_ALLOC(sizeof(work_t));
-    if (!W) return;                    /* recipes_init reports it */
-    cache_load();
-    for (int k = 0; k < N_SLOTS; k++) {
-        char sfn[13];
-        int has = slot_sfn(k, sfn);
-        if (has && g_early[k].ok && str_eq(g_early[k].sfn, sfn)) continue;
-        if (g_early[k].ok || g_early[k].sfn[0]) g_cache_stale = 1;
-        memset(&g_early[k], 0, sizeof(g_early[k]));
-#if !CFW_ROM   /* rom: the D: cache only (no card access in the boot hooks); recipes_init rebuilds the slot */
-        /* quiet: a missing or bad file is reported by recipes_init in the task */
-        char path[PATH_LEN];
-        card_path(path, sfn);
-        if (!has || read_file(path) < 0 || parse(&g_r) != 0) continue;
-        fill_early(&g_early[k], sfn, g_r.base->mode, &g_r.look);
-        g_cache_stale = 1;
-#endif
-    }
-}
-
-int recipes_early_look(void) {
-    if (GR2_MODE_PROPS_FINAL != 1) return 0;          /* prop 6 may still be the stale value */
-    int k = (int)GR2_FN_PROP_GET_RAW(GR2_PROPID_MYSETTING) - 1;
-    if (k < 0 || k >= N_SLOTS || !g_early[k].ok) return 1;
-    uint32_t cm = GR2_FN_PROP_GET(GR2_PROPID_COLOR_MODE);
-    int k5 = look_mode(cm);
-    if (k5 < 0 || cm != (uint32_t)g_early[k].mode) return 1;
-    if (!look_iq_ready() || look_apply(&g_early[k].look, k5) != 0) return 0;
-    DBG_HEX2("recipes: early look (slot, IQ mode)", (uint32_t)(k + 1), (uint32_t)k5);
-    return 1;
 }
 
 /* ---- apply to a My Settings slot ------------------------------------------------------ */
@@ -790,29 +515,14 @@ int recipes_apply(int i, int k) {
     }
     GR2_FN_PROP_UNLOCK();
 
-    /* The slot's look comes from this recipe file from now on (re-read: it may
-     * have changed on the card since the scan), Stock: none; the next poll shows it. */
-    if (stock) {
-        save_slot(k, "");
-        g_slot_recipe[k] = -1;
-    } else {
-        g_list[i].look = g_r.look;
-        save_slot(k, g_list[i].sfn);
-        g_slot_recipe[k] = (int8_t)i;
-    }
-    g_shown = -2;
-    cfg_save();
-    cache_update();
     DBG_HEX2("recipes: applied (recipe, slot)", (uint32_t)i, (uint32_t)(k + 1));
     return 0;
 }
 
 /* ---- init ------------------------------------------------------------------------------ */
 
-const look_t *recipes_look(int i, int *mono) {
-    if (i < 0 || i >= g_n) return 0;
-    *mono = g_list[i].base->mode >= 5 && g_list[i].base->mode <= 7;   /* B&W effects */
-    return &g_list[i].look;
+int recipes_mono(int i) {
+    return i >= 0 && i < g_n && g_list[i].base->mode >= 5 && g_list[i].base->mode <= 7;   /* B&W effects */
 }
 
 static int find_sfn(const char *sfn) {
@@ -854,7 +564,6 @@ static int scan(const char *dir, int rom) {
         copy_str(e->path, path, PATH_LEN);
         copy_str(e->name, g_r.name, NAME_LEN);
         e->base = g_r.base;
-        e->look = g_r.look;
     } while (GR2_FN_FIND_NEXT(h, &g_find) == 1);
     GR2_FN_FIND_CLOSE(h);
     return full;
@@ -867,7 +576,6 @@ void recipes_init(void) {
         ERR("recipes: Memory_Alloc failed");
         return;
     }
-    cache_load();
 #if CFW_ROM
     if (scan(ROM_DIR, 1) | scan(DIR_PATH, 0))
 #else
@@ -881,10 +589,6 @@ void recipes_init(void) {
     stock->base = &BASES[0];
     for (int i = 0; i < g_n; i++) g_names[i] = g_list[i].name;
     cfw_ui_set_recipes(g_names, g_n);
-    for (int k = 0; k < N_SLOTS; k++) load_slot(k);
-    cache_update();
-    g_preview = -1;
-    g_shown = -2;   /* indices may have changed: show the slot's look again */
     DBG_HEX("recipes: loaded", (uint32_t)g_n);
 }
 
@@ -945,16 +649,6 @@ static int iso_index(uint32_t sv, uint32_t lo, uint32_t hi) {
 static void put_iso(text_t *t, const char *k, uint32_t sv) {   /* sv: a list value or GR2_SV_OFF */
     if (sv == GR2_SV_OFF) put_kv(t, k, "off");
     else put_kd(t, k, ISO_NOM[iso_index(sv, GR2_SV_ISO100, SV_MAX)]);
-}
-
-static void put_list(text_t *t, const char *k, const int16_t *v, int n) {
-    t_s(t, k);
-    t_c(t, '=');
-    for (int i = 0; i < n; i++) {
-        if (i) t_c(t, ',');
-        t_d(t, v[i]);
-    }
-    t_nl(t);
 }
 
 /* EV compensation, 16 per 1/3 EV: "+0.3", "-1.7", "0.0" (parse_ev rounds these back to the thirds). */
@@ -1034,50 +728,13 @@ static void put_iso_keys(text_t *t, recipe_get_t get, const void *src) {
     else put_skip(t, "auto_hi_shutter", tv);
 }
 
-static void put_look(text_t *t, int k, const base_t *b) {
-    int lm;
-    char sfn[13];
-    const look_t *l = slot_look(k, &lm);
-    if (!l || !l->flags) return;
-    if (!slot_sfn(k, sfn)) sfn[0] = 0;
-    t_s(t, "# MY");
-    t_c(t, (char)('1' + k));
-    t_s(t, " holds the look of recipe ");
-    t_s(t, sfn);
-    if (!(b->keys & K_LOOK) || lm != b->mode) {
-        t_s(t, " for another base: look keys left out");
-        t_nl(t);
-        return;
-    }
-    t_s(t, ": written out below, so this file carries the whole look");
-    t_nl(t);
-    if (l->flags & LOOK_MATRIX) put_list(t, "matrix", l->matrix, 9);
-    if (l->flags & LOOK_TONE)
-        for (int c = 0; c < 3; c++) {
-            t_s(t, c == 0 ? "tone_r=" : c == 1 ? "tone_g=" : "tone_b=");
-            for (int i = 0; i < LOOK_KNOTS; i++) {
-                if (i) t_c(t, ',');
-                t_d(t, l->tone[c][i]);
-            }
-            t_nl(t);
-        }
-    if (l->flags & LOOK_POST) put_list(t, "post_matrix", l->post, 9);
-    if (l->flags & LOOK_HUE)
-        for (int q = 0; q < LOOK_SECTORS; q++) {
-            char key[6] = { 'h', 'u', 'e', 0, 0, 0 };
-            if (q >= 9) { key[3] = '1'; key[4] = (char)('0' + q - 9); }
-            else key[3] = (char)('1' + q);
-            put_list(t, key, l->hue[q], 9);
-        }
-}
-
 static const base_t *base_of(uint32_t mode, int effect) {
     for (int i = 0; i < N_BASES; i++)
         if ((uint32_t)BASES[i].mode == mode && (effect < 0 || BASES[i].effect == effect)) return &BASES[i];
     return 0;
 }
 
-int recipes_format(text_t *t, recipe_get_t get, const void *src, const char *name, int slot, int mode) {
+int recipes_format(text_t *t, recipe_get_t get, const void *src, const char *name, int mode) {
     uint32_t eff = get(src, P_EFFECT), ims = get(src, P_IMAGE_SETTINGS);
     const base_t *b = mode >= 0 ? base_of((uint32_t)mode, -1) : eff ? base_of(eff, 1) : base_of(ims, 0);
     if (!b) return -1;
@@ -1115,7 +772,6 @@ int recipes_format(text_t *t, recipe_get_t get, const void *src, const char *nam
     put_named(t, "dr", DRC_MODES, get(src, P_DRC));
     put_nr(t, get, src);
     put_iso_keys(t, get, src);
-    if (slot >= 0 && slot < N_SLOTS) put_look(t, slot, b);
     return 0;
 }
 

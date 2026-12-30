@@ -1,11 +1,11 @@
 /* Stage 2 entries (stage 1, src/boot.c):
  *   cfw_hook(n)  flashed loader only: after every APP section load n, in the boot task, before
  *                section n has run (M10c, findings 32, 35). First hook (stub v2: section 3): read the
- *                config and the MY slots' looks; hook(5): hook the IQ-ready call in section 5, where
- *                the TTY settings and the slot's look are applied after IQ.bin, AE_F, AF_F are loaded
+ *                config; hook(5): hook the IQ-ready call in section 5, where the TTY settings
+ *                are applied after IQ.bin, AE_F, AF_F are loaded
  *                and before live view starts; hook(10): install the menus, Effect hooks and input
  *                capture into section 10 before it first runs, then start the TTY task; every hook:
- *                settings and look if the IQ-ready call missed them. Log lines are held in RAM (the
+ *                settings if the IQ-ready call missed them. Log lines are held in RAM (the
  *                card is remounted after section 9) and written by cfw_main. The rom build (CFW_ROM, release
  *                firmware) reads only D: and A: in the hooks, never the card.
  *   cfw_main     once per power cycle: after JobSystem step 13 (loader) or from Startup.ttl:
@@ -17,7 +17,6 @@
 #include "config.h"
 #include "gr2_hw.h"
 #include "info.h"
-#include "recipes.h"
 #include "settings.h"
 
 #define PATCH_SECTION 10               /* menu records, string tables, Effect BLs, input slot */
@@ -26,7 +25,7 @@
 
 static int g_installed = 1;            /* 1: not tried yet; else the result of install() */
 static int g_early;                    /* the loader's hooks ran */
-static int g_look_done, g_set_done;
+static int g_set_done;
 static int g_cfg_early;                /* settings_early may run: a config was loaded at the first hook (rom) */
 static int g_iq_seen, g_seen5, g_seen9;
 static volatile int g_card_ready, g_main_done;
@@ -37,7 +36,7 @@ int cfw_phase_card(void) {
 }
 
 /* cfw_main (CFWldr, after JobSystem step 13) has written the held log and the timeline: from then on the task owns
- * settings, looks and file writes, and nothing runs TTY code in parallel any more. */
+ * settings and file writes, and nothing runs TTY code in parallel any more. */
 int cfw_phase_late(void) {
     return !g_early || g_main_done;
 }
@@ -93,7 +92,6 @@ static void iq_ready(void) {
 #endif
     g_iq_seen = 1;
     settings_try(0);
-    if (!g_look_done) g_look_done = recipes_early_look();
     cfw_iq_ready_orig();
 }
 
@@ -108,7 +106,6 @@ void cfw_hook(uint32_t n, const cfw_boot_t *boot) {
          * the card). rom: D: only, no card access in the boot hooks; without a config there, settings_init applies
          * the card copy in the task's late phase and the boot runs with stock settings until then. */
         g_cfg_early = cfg_load(!CFW_ROM) || !CFW_ROM;
-        recipes_early_load();
     }
 #if CFW_DEBUG
     trace(n);
@@ -117,7 +114,7 @@ void cfw_hook(uint32_t n, const cfw_boot_t *boot) {
     if (n == MOUNT_SECTION) g_seen9 = 1;
     if (n == IQ_SECTION) {
         g_seen5 = 1;
-        if (!g_look_done || !g_set_done) (void)cfw_hooks_install_iq(boot, iq_ready);
+        if (!g_set_done) (void)cfw_hooks_install_iq(boot, iq_ready);
     }
     settings_try(n);
     if (n == PATCH_SECTION && g_installed == 1) {
@@ -129,7 +126,6 @@ void cfw_hook(uint32_t n, const cfw_boot_t *boot) {
             if (!g_task) ERR("main: Task_Create failed at hook(10), starting at step 13");
         }
     }
-    if (!g_look_done) g_look_done = recipes_early_look();
 }
 
 int cfw_main(const cfw_boot_t *boot) {

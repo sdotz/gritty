@@ -19,7 +19,7 @@
  *   finished, then calls cfw_main exactly like the Startup.ttl path. Step 13 does
  *   not wait for the script (finding 26), so a Startup.ttl on the card may still be
  *   running then; with the loader flashed the card must not carry TTY
- *   Startup.ttl. Stage 2's cfw_hook does patch-on-load and the early look (M10c).
+ *   Startup.ttl. Stage 2's cfw_hook does patch-on-load and the early settings (M10c).
  *
  * The heap block has never held code, so the I-cache has no stale lines for
  * it, and DRAM is write-through: instruction fetches see the loaded bytes. */

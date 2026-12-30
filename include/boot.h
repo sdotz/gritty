@@ -59,7 +59,7 @@ typedef struct cfw_boot {
 
 typedef int (*cfw_main_fn)(const cfw_boot_t *boot);
 /* Called by stage 1 after every APP section load n (loader only, from the first hook, right
- * after the preload), in the boot task before section n has run: patch-on-load, early look. */
+ * after the preload), in the boot task before section n has run: patch-on-load, early settings. */
 typedef void (*cfw_hook_fn)(uint32_t n, const cfw_boot_t *boot);
 
 #endif /* BOOT_H */

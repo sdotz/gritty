@@ -191,7 +191,6 @@ typedef struct {
     const void *src;
     const uint16_t *n16;   /* the camera's name for it (UTF-16), or empty */
     const char *def;       /* name when it has none */
-    int slot;              /* MY slot whose TTY look to add, -1 none */
     int mode;              /* -1 whole preset, else the image preset of that colour mode */
     uint32_t mode_id;      /* whole preset: property holding its shooting mode */
 } preset_t;
@@ -212,7 +211,7 @@ static int put_file(const preset_t *s) {
         t_s(&t, "# the camera's own values are written, not TTY's.");
         t_nl(&t);
     }
-    if (recipes_format(&t, s->get, s->src, name, s->slot, s->mode)) {
+    if (recipes_format(&t, s->get, s->src, name, s->mode)) {
         log_file("ERROR export: base no recipe can hold, skipped ", s->file);
         return -1;
     }
@@ -284,14 +283,14 @@ int export_run(void) {
         p = put_str(p, path);
         put_str(p, ")")[0] = 0;
         words_name(n16, &v[GR2_PROPID_MY_NAME]);
-        preset_t ps = { file, title, file_get, v, n16, def, box ? -1 : k, -1, P_MY_SHOOTING_MODE };
+        preset_t ps = { file, title, file_get, v, n16, def, -1, P_MY_SHOOTING_MODE };
         int rc = put_file(&ps);
         GR2_FN_PDB_FREE(db);
         if (rc > 0) written++;
         else failed++;
     }
 
-    /* The live settings, with the look of the active MY slot's recipe. */
+    /* The live settings. */
     int my = (int)GR2_FN_PROP_GET_RAW(GR2_PROPID_MYSETTING) - 1;
     if (my >= N_MY) my = -1;
     char *p = put_str(title, "Live settings, dial ");
@@ -302,7 +301,7 @@ int export_run(void) {
     } else {
         put_str(p, "not on MY")[0] = 0;
     }
-    preset_t live = { "live.txt", title, live_get, 0, NO_NAME, "Live", my, -1, GR2_PROPID_SHOOTING_MODE };
+    preset_t live = { "live.txt", title, live_get, 0, NO_NAME, "Live", -1, GR2_PROPID_SHOOTING_MODE };
     if (put_file(&live) > 0) written++;
     else failed++;
 
@@ -310,7 +309,7 @@ int export_run(void) {
     void *db = 0;
     const char *from = "live settings", *key;
     int changed;
-    preset_t ip = { file, title, live_get, 0, NO_NAME, def, -1, 0, 0 };
+    preset_t ip = { file, title, live_get, 0, NO_NAME, def, 0, 0 };
     if (my >= 0) {
         ip.get = file_get;
         ip.src = load_file(KIND_COMMON, 0, &db, &from);

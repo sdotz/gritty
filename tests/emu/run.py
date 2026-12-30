@@ -30,11 +30,6 @@ KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_EFFECT = 0x4206, 0x4207, 0x42
 MENU_SETTINGS, MENU_RECIPES = 0, 1
 TABS = ['EXPOSURE', 'FOCUS', 'VIEW', 'IMAGE', 'INFO', 'DEV']
 DOT = '\x86'                                   # GLYPH_DOT in the TTY fonts
-NONE = 0xFFFF
-TONE_SECONDARY = [NONE, 1, 2, NONE, 1, 2]      # src/look.c
-LOOK_MATRIX, LOOK_TONE, LOOK_POST, LOOK_HUE = 1, 2, 4, 8
-LOOK_BASES = {'standard': 0, 'vivid': 1, 'setting1': 3, 'setting2': 4}   # colour mode (prop 0x2D)
-K5 = {0: 0, 1: 1, 3: 2, 4: 3}                  # colour mode -> IQ mode (look_mode)
 # Every slot property a recipe can set (src/recipes.c recipe_props, finding 19): EFFECT, IMAGE_SETTINGS, the
 # image-setting arrays of all colour modes, NR and its custom thresholds, EV comp, WB mode, WB comp per WB mode,
 # Kelvin, ISO and the ISO AUTO-HI max / min / slowest shutter, DR comp.
@@ -73,15 +68,7 @@ def load_inputs():
 def recipe_info(file, data):
     """What TTY should make of recipe file `file` with bytes `data`."""
     kv = dict(re.findall(r'^\s*(\w+)\s*=\s*(.*?)\s*$', data.decode('ascii').split('\x00')[0], re.M))
-    flags = 0
-    if kv.get('base') in LOOK_BASES:
-        flags |= LOOK_MATRIX if 'matrix' in kv else 0
-        flags |= LOOK_POST if 'post_matrix' in kv else 0
-        flags |= LOOK_TONE if any(k == 'tone' or k.startswith('tone_') for k in kv) else 0
-        flags |= LOOK_HUE if any(re.fullmatch(r'hue\d+', k) for k in kv) else 0
-    mat = [int(x) for x in kv['matrix'].split(',')] if 'matrix' in kv else None
-    return dict(file=file, sfn=file.upper(), name=kv.get('name', ''), base=kv.get('base'),
-                mode=LOOK_BASES.get(kv.get('base')), flags=flags, matrix=mat)
+    return dict(file=file, sfn=file.upper(), name=kv.get('name', ''), base=kv.get('base'))
 
 
 def by_name(recipes):
@@ -89,26 +76,23 @@ def by_name(recipes):
     return sorted(recipes, key=lambda r: r['name'].lower())
 
 
-def shipped_recipes():
-    return by_name(recipe_info(p.name, p.read_bytes()) for p in sorted((REPO / 'recipes').glob('*.txt')))
+def test_recipe(name, body='', base='setting2'):
+    """A recipe file built here (the repository ships none)."""
+    return f'# GR II TTY test recipe\r\nname={name}\r\nbase={base}\r\n{body}'.encode('ascii')
 
 
-def test_recipe(name, body):
-    """A recipe file built here (the repository ships only the film recipes): Setting2, neutral steps."""
-    return (f'# GR II TTY test recipe\r\nname={name}\r\nbase=setting2\r\nsaturation=0\r\ncontrast=0\r\nsharpness=0\r\n'
-            f'vignetting=off\r\n{body}').encode('ascii')
-
-
-# Look-stage test recipes (the former hand-written recipes/lvtest.txt, t_*.txt): every look key the parser takes.
-HUE9 = '38,75,15,38,75,15,38,75,15'
-TEST_RECIPES = {
-    'lvtest.txt': test_recipe('~Test R-B swap', 'matrix=0,0,128,0,128,0,128,0,0\r\n'),
-    't_curve.txt': test_recipe('~Test curve red', 'tone_r=' + ','.join(['48'] * 33) + '\r\n'),
-    't_tone.txt': test_recipe('~Test curve all', 'tone=' + ','.join(str(min(255, 8 * i)) for i in range(33)) + '\r\n'),
-    't_hueq1.txt': test_recipe('~Test hue Q1', ''.join(f'hue{k}={HUE9}\r\n' for k in range(4, 13))),
-    't_hueq4.txt': test_recipe('~Test hue Q4', ''.join(f'hue{k}={HUE9}\r\n' for k in range(1, 10))),
-    't_post.txt': test_recipe('~Test post sat x2', 'post_matrix=218,-75,-15,-38,181,-15,-38,-75,241\r\n'),
+# The card's tty/recipes in every session (cfw_files): stock settings only, one with a two-line name, one B&W.
+CARD_RECIPES = {
+    'street.txt': test_recipe('Street', 'saturation=1\r\ncontrast=1\r\nsharpness=0\r\nvignetting=weak\r\n'
+                                        'wb=daylight\r\nexposure=-0.3\r\ndr=weak\r\n'),
+    'warm.txt': test_recipe('Warm Day', 'saturation=2\r\nwb=shade\r\n', base='setting1'),
+    'night.txt': test_recipe('Night Snap Long Name', 'iso=auto_hi\r\nauto_hi_max=6400\r\n', base='standard'),
+    'mono.txt': test_recipe('Soft Mono', 'contrast=-1\r\n', base='bw'),
 }
+
+
+def card_recipes():
+    return by_name(recipe_info(k, v) for k, v in CARD_RECIPES.items())
 
 
 # ---- checks -----------------------------------------------------------------------------------------
@@ -142,10 +126,8 @@ class Session:
         self.m = m = machine.Machine(ctx.inputs, ctx.variant, str(REPO), files=files, props=props, slots=slots,
                                      card=card, a_extra=a_extra)
         ctx.machines.append(m)
-        for p in sorted((REPO / 'recipes').glob('*.txt')) if cfw_files else ():
-            m.put_file('H:/tty/recipes/' + p.name, p.read_bytes())
-        for p in sorted((REPO / 'recipes' / 'licenses').glob('*')) if cfw_files else ():
-            m.put_file('H:/tty/recipes/licenses/' + p.name, p.read_bytes())
+        for name, data in CARD_RECIPES.items() if cfw_files else ():
+            m.put_file('H:/tty/recipes/' + name, data)
         for p in sorted((REPO / 'fonts').glob('*.fnt')) if cfw_files else ():
             m.put_file('H:/tty/fonts/' + p.name, p.read_bytes())
         for path in drop:                       # card files that are gone in this session
@@ -177,39 +159,10 @@ class Session:
         if self.ctx.renderer:
             self.ctx.renderer.osd(self.m, f'{self.ctx.variant}_{name}')
 
-    # IQ lists (finding 20 section B)
-    def list_addr(self, d):
+    def iq_stock(self):
+        """IQ RAM as loaded: TTY changes no image-processing data."""
         import machine
-        return machine.IQ_BASE + self.m.u16(machine.IQ_BASE + 0x90 + 2 * d)
-
-    def entries(self, k5):
-        m = self.m
-        mat, hue, tone, ycc = self.list_addr(9), self.list_addr(0xA), self.list_addr(0xC), self.list_addr(0xD)
-        return dict(
-            mat=[(m.u16(mat + 4 * (3 * k5 + j)), m.u16(mat + 4 * (3 * k5 + j) + 2)) for j in range(3)],
-            hue=(m.u16(hue + 4 * k5), m.u16(hue + 4 * k5 + 2)),
-            tone=[(m.u16(tone + 4 * (c + 18 * k5 + 342 * t)), m.u16(tone + 4 * (c + 18 * k5 + 342 * t) + 2))
-                  for t in (0, 3) for c in range(6)],
-            ycc=[m.u16(ycc + 2 * (r + 18 * k5)) for r in range(18)])
-
-    @staticmethod
-    def expected_entries(flags):
-        return dict(
-            mat=[(11 if flags & LOOK_MATRIX else 0, NONE)] * 3,
-            hue=(6 if flags & LOOK_HUE else 0, NONE),
-            tone=[((30, NONE if s == NONE else 30 + s) if flags & LOOK_TONE else (0, s))
-                  for _t in (0, 3) for s in TONE_SECONDARY],
-            ycc=[34 + r if flags & LOOK_POST else r for r in range(18)])
-
-    def look_shown(self, k5_flags):
-        """{k5: flags} for modes with a look, every other IQ mode 0..3 stock."""
-        return all(self.entries(k5) == self.expected_entries(k5_flags.get(k5, 0)) for k5 in range(4))
-
-    def iq_stock_except_sections(self):
-        import machine
-        cur = self.m.rd(machine.IQ_BASE, len(self.m.iq_image))
-        a, b = cur[:0x24] + cur[0x84:], self.m.iq_image[:0x24] + self.m.iq_image[0x84:]
-        return a == b
+        return self.m.rd(machine.IQ_BASE, len(self.m.iq_image)) == self.m.iq_image
 
     def recipe_names(self):
         """The Recipes screen's list (src/ui.c), Stock included."""
@@ -472,49 +425,29 @@ def sc_afaux(ctx):
 
 
 def sc_recipes(ctx):
-    """Recipes: preview repoints Setting2 lists, close restores, Stock last, apply to MY2, dial, reboot; Stock on MY2
-    (dial on it): previewed as stock over the slot's look, every recipe property and the name back to the factory
-    values in the slot file and live, recipe forgotten, no look (also after a reboot)."""
-    import machine
+    """Recipes: browsing leaves IQ RAM stock, Stock last (Right stops there), apply to MY2 (slot file, name cache, box
+    link); Stock on MY2 (dial on it): every recipe property and the name back to the factory values in the slot file
+    and live."""
     check = ctx.check
     rec = ctx.recipes
     s = Session(ctx, props={0x2D: 4})
     m = s.m
-    check(s.look_shown({}) and s.iq_stock_except_sections(), 'IQ not stock before the overlay')
+    check(s.iq_stock(), 'IQ not stock before the overlay')
     s.request(MENU_RECIPES)
-    check(s.look_shown({3: rec[0]['flags']}), f'preview of {rec[0]["name"]} not in Setting2')
-    for i in range(1, len(rec)):
-        ev = m.u32(machine.A_LV_CACHE_EV)
-        s.keys(KEY_RIGHT)
-        check(s.look_shown({3: rec[i]['flags']}), f'preview of {rec[i]["name"]} not in Setting2')
-        check(m.u32(machine.A_LV_CACHE_EV) != ev, 'live-view change cache not flipped')
-    s.keys(KEY_RIGHT)
-    check(s.recipe_sel() == len(rec) and s.recipe_names()[-1] == 'Stock' and s.look_shown({}),
-          'Right past the last recipe: not Stock, or Stock previewed with a look')
+    s.keys(*[KEY_RIGHT] * len(rec))
+    check(s.recipe_sel() == len(rec) and s.recipe_names()[-1] == 'Stock', 'Right past the last recipe: not Stock')
     s.keys(KEY_RIGHT)
     check(s.recipe_sel() == len(rec), 'Right past Stock moved')
-    pi = next(i for i, r in enumerate(rec) if r['file'] == 'portra.txt')
+    check(s.iq_stock(), 'IQ RAM changed while browsing')
+    pi = next(i for i, r in enumerate(rec) if r['file'] == 'street.txt')
     s.keys(*[KEY_LEFT] * (len(rec) - pi))
-    check(s.look_shown({3: rec[pi]['flags']}), 'Left did not return to Portra')
-    # TTY matrix record 11 = recipe matrix x stock record 0 (src/look.c write_records)
-    sect = m.u32(machine.IQ_BASE + 0x24 + 4 * 8)
-    stock0 = struct.unpack('>9h', m.iq_image[0x7B44 + 4:0x7B44 + 22])
-    M = rec[pi]['matrix']
-    want = [max(-2047, min(2047, (sum(M[3 * i + k] * stock0[3 * k + j] for k in range(3)) + 64) >> 7))
-            for i in range(3) for j in range(3)]
-    check(machine.HEAP_LO <= sect < machine.HEAP_HI, 'matrix section not published from the heap')
-    check(list(struct.unpack('>9h', m.rd(sect + 11 * 0x18 + 4, 18))) == want, 'matrix record 11 wrong')
-    s.render('recipes_preview')
-    si = next(i for i, r in enumerate(rec) if r['file'] == 'superia.txt')   # two-line name
+    s.render('recipes_strip')
+    si = next(i for i, r in enumerate(rec) if r['file'] == 'night.txt')   # two-line name
     s.keys(*[KEY_RIGHT if si > pi else KEY_LEFT] * abs(si - pi))
     s.render('recipes_two_line')
     s.keys(*[KEY_LEFT if si > pi else KEY_RIGHT] * abs(si - pi))
     s.keys(KEY_EFFECT)
-    check(s.look_shown({}) and s.iq_stock_except_sections(), 'IQ lists not stock after close')
-    sec_copy = m.rd(m.u32(machine.IQ_BASE + 0x24 + 4 * 0xC), 34 * 0x14)
-    off = struct.unpack_from('>I', ctx.inputs.iq, 0x24 + 4 * 0xC)[0]
-    check(sec_copy == ctx.inputs.iq[off:off + 34 * 0x14], 'stock YCbCr records changed in the copy')
-    # Apply Portra to MY2.
+    # Apply Street to MY2.
     s.request(MENU_RECIPES)
     s.keys(KEY_OK)
     s.render('recipes_apply')
@@ -523,35 +456,12 @@ def sc_recipes(ctx):
     slot = m.slots.get('B:/P_MY01.bin')
     check(slot is not None, 'MY2 slot file not written')
     name = b''.join(struct.pack('>I', slot[0x1A9 + c]) for c in range(17)).decode('utf-16-be').rstrip('\0')
-    check(slot[0x2B] == 0 and slot[0x2C] == 4 and name == 'Portra 400', f'slot: {slot[0x2B]} {slot[0x2C]} {name!r}')
-    check(m.ustr(m.props[0x1BB]) == 'Portra 400' and m.props[0x1C4] == 0, 'MY2 name cache / box link')
+    check(slot[0x2B] == 0 and slot[0x2C] == 4 and name == 'Street', f'slot: {slot[0x2B]} {slot[0x2C]} {name!r}')
+    check(m.ustr(m.props[0x1BB]) == 'Street' and m.props[0x1C4] == 0, 'MY2 name cache / box link')
     check(not m.prop_sa_written, 'live name written while the dial is not on MY2')
-    cfg = m.cfg_text()
-    for k, v in (('rc2.0', 'PORT'), ('rc2.1', 'RA.T'), ('rc2.2', 'XT\0\0')):
-        check(f'{k}={v.encode().hex().upper()}\r\n' in cfg, f'config {k} != {v!r}: {cfg!r}')
     s.keys(KEY_EFFECT)
-    check(s.look_shown({}), 'look left after close')
-    m.props[6] = 2
-    m.call('recipes_poll')
-    check(s.look_shown({3: rec[pi]['flags']}), 'MY2 + Setting2: slot look not shown')
-    m.props[0x2D] = 0
-    m.call('recipes_poll')
-    check(s.look_shown({}), 'MY2 in Standard: look shown although the base is Setting2')
-    m.props[0x2D] = 4
-    m.props[6] = 0
-    m.call('recipes_poll')
-    check(s.look_shown({}), 'dial off MY2: look still shown')
+    check(s.iq_stock(), 'IQ RAM changed by the apply')
     finish(ctx, s)
-    # Reboot with that internal drive and slot: the look comes back from D: (config + look cache) ...
-    s2 = Session(ctx, files=m.d_files(), slots=m.slots, props={0x2D: 4, 6: 2})
-    check(s2.look_shown({3: rec[pi]['flags']}), 'after reboot: MY2 look not restored')
-    finish(ctx, s2)
-    # ... and from the look cache alone when the recipe file is no longer on the card (no ERROR, no rewrite).
-    d = s2.m.d_files()
-    s3 = Session(ctx, files=d, slots=m.slots, props={0x2D: 4, 6: 2}, drop=['H:/tty/recipes/portra.txt'])
-    check(s3.look_shown({3: rec[pi]['flags']}), 'recipe file gone: cached MY2 look not shown')
-    check(s3.m.d_files() == d, 'D: rewritten although nothing changed')
-    finish(ctx, s3)
     # Stock on MY2 with the dial on it. The slot file holds non-factory values in every recipe property.
     dflt = m.prop_defaults()
     check(dflt[0x2E + 1] == 7 and dflt[0x2E + 4] == 5 and dflt[0x46 + 7] == 0x7FFFFFFF and dflt[0xFE] == 1 and
@@ -560,12 +470,11 @@ def sc_recipes(ctx):
     name_ids = range(0x1A9, 0x1BA)
     marked = [v + 1 if i in STOCK_PROPS or i in name_ids or i in (0xEE, 0x147) else v
               for i, v in enumerate(m.slots['B:/P_MY01.bin'])]
-    s4 = Session(ctx, files=d, slots={'B:/P_MY01.bin': marked}, props={0x2D: 4, 6: 2})
+    s4 = Session(ctx, files=m.d_files(), slots={'B:/P_MY01.bin': marked}, props={0x2D: 4, 6: 2})
     m4 = s4.m
-    check(s4.look_shown({3: rec[pi]['flags']}), 'MY2 look not shown before Stock')
     s4.request(MENU_RECIPES)
     s4.keys(*[KEY_RIGHT] * len(rec))
-    check(s4.recipe_sel() == len(rec) and s4.look_shown({}), 'Stock previewed with the MY2 look')
+    check(s4.recipe_sel() == len(rec), 'Stock not selected')
     s4.keys(KEY_OK, KEY_RIGHT, KEY_OK)
     slot = m4.slots['B:/P_MY01.bin']
     bad = [hex(i) for i in STOCK_PROPS if slot[i] != dflt[i]]
@@ -577,19 +486,12 @@ def sc_recipes(ctx):
     check(not bad, f'Stock with the dial on MY2: live properties not at the factory value: {bad}')
     check(m4.prop_sa_written.get(0x1A9) == bytes(0x44) and m4.ustr(m4.props[0x1BB]) == '' and m4.props[0x1C4] == 0,
           'Stock: live name, MY2 name cache or box link')
-    cfg = m4.cfg_text()
-    check(all(f'rc2.{w}=00000000' in cfg or f'rc2.{w}=' not in cfg for w in range(3)), f'MY2 recipe kept: {cfg!r}')
-    check(s4.look_shown({}), 'Stock previewed with a look after the apply')
     s4.keys(KEY_EFFECT)
-    check(s4.look_shown({}), 'Stock on MY2: look still shown')
     finish(ctx, s4)
-    s5 = Session(ctx, files=m4.d_files(), slots=m4.slots, props={0x2D: 4, 6: 2})
-    check(s5.look_shown({}), 'Stock on MY2: look back after a reboot (config or look cache on D:)')
-    finish(ctx, s5)
 
 
 def sc_palette(ctx):
-    """Overlay-owned palette entries 224-251 and the ISP mutex."""
+    """Overlay-owned palette entries 224-251."""
     import machine
     check = ctx.check
     s = Session(ctx, props={0x2D: 4})
@@ -612,8 +514,6 @@ def sc_palette(ctx):
     for name, p in (('shadow', m.pal_shadow), ('bank 0', m.pal_banks[0]), ('bank 1', m.pal_banks[1])):
         check(p == m.pal_stock, f'{name} not stock after close')
     check(not m.pal_flashes, f'overlay pixels shown in stock colours while closing: {m.pal_flashes}')
-    isp = m.u32(machine.A_ISP_MUTEX)
-    check(m.mutex.get(isp, [0])[0] > 0, 'ISP mutex never taken')
     finish(ctx, s)
 
 
@@ -726,26 +626,19 @@ def expected_shot(m):
 
 
 def sc_recipe_files(ctx):
-    """Every shipped recipe and the look-stage test recipes (built here: matrix, tone, tone_r, hue sectors, post
-    matrix) parse; the list is sorted by name, then Stock, also after card recipes named "zzz" and "Stock"; every
-    entry previews its look stages in Setting2, the built-in Stock none."""
+    """The card recipes parse; the list is sorted by name, then Stock, also after card recipes named "zzz" and
+    "Stock"; a file with a former look key (matrix) is rejected."""
     check = ctx.check
-    extra = {**TEST_RECIPES,
-             'zzz.txt': test_recipe('zzz', 'matrix=128,0,0,0,128,0,0,0,128\r\n'),
-             'stock.txt': test_recipe('Stock', 'matrix=120,4,4,4,120,4,4,4,120\r\n')}
-    s = Session(ctx, files={'H:/tty/recipes/' + k: v for k, v in extra.items()}, props={0x2D: 4})
+    extra = {'zzz.txt': test_recipe('zzz'), 'stock.txt': test_recipe('Stock')}
+    look = {'look.txt': test_recipe('Look', 'matrix=128,0,0,0,128,0,0,0,128\r\n')}
+    s = Session(ctx, files={'H:/tty/recipes/' + k: v for k, v in {**extra, **look}.items()}, props={0x2D: 4})
     want = by_name(ctx.recipes + [recipe_info(k, v) for k, v in extra.items()])
     names = s.recipe_names()
     check(names == [r['name'] for r in want] + ['Stock'], f'recipe list {names}')
     check(s.m.call('recipes_count') == len(want), f'recipes_count {s.m.call("recipes_count")} != {len(want)}')
-    check(not [l for l in s.m.log_lines() if 'invalid line' in l or 'cannot read' in l], 'recipe parse errors')
-    s.request(MENU_RECIPES)
-    for i, r in enumerate(want + [None]):
-        if i:
-            s.keys(KEY_RIGHT)
-        flags = r['flags'] if r else 0
-        check(s.look_shown({3: flags} if flags else {}), f'preview of {names[i]!r} (entry {i}): look stages')
-    s.keys(KEY_EFFECT)
+    errs = [l for l in s.m.log_lines() if 'ERROR' in l]
+    check(len(errs) == 1 and 'LOOK.TXT' in errs[0], f'recipe parse errors: {errs}')
+    s.m.files.pop('H:/TTY/TTY_LOG.TXT', None)                    # the expected ERROR line
     finish(ctx, s)
 
 
@@ -978,7 +871,6 @@ WB_VALUE = {'auto': 0, 'multi_auto': 1, 'daylight': 2, 'shade': 3, 'cloudy': 4, 
             'incandescent2': 6, 'fl_daylight': 7, 'fl_neutral': 8, 'fl_cool': 9, 'fl_warm': 10, 'cte': 12, 'kelvin': 13}
 PLAIN_KEYS = {'wb': 0xFE, 'wb_kelvin': 0x10F, 'exposure': 0xFD, 'dr': 0x130, 'nr': 0xEF, 'iso': 0x110,
               'auto_hi_max': 0x111, 'auto_hi_min': 0x112, 'auto_hi_shutter': 0x113}
-LOOK_KEY = re.compile(r'matrix|post_matrix|tone(_[rgb])?|hue\d+')
 NAME_IDS = range(0x1A9, 0x1BA)
 
 
@@ -1006,30 +898,6 @@ def key_props(kv):
     return ids
 
 
-def look_of(kv):
-    """The look a recipe's keys give (src/recipes.c set_key: unset tone channels Standard, unset hue sectors unity)."""
-    look, tone, hue = {}, None, None
-    for k, v in kv:
-        if not LOOK_KEY.fullmatch(k):
-            continue
-        n = [int(x) for x in v.split(',')]
-        if k in ('matrix', 'post_matrix'):
-            look[k] = n
-        elif k.startswith('tone'):
-            tone = tone or [[min(255, 8 * i) for i in range(33)] for _ in range(3)]
-            for c in range(3):
-                if k in ('tone', 'tone_' + 'rgb'[c]):
-                    tone[c] = n
-        else:
-            hue = hue or [[128, 0, 0, 0, 128, 0, 0, 0, 128] for _ in range(12)]
-            hue[int(k[3:]) - 1] = n
-    if tone:
-        look['tone'] = tone
-    if hue:
-        look['hue'] = hue
-    return look
-
-
 def name_words(s):
     return list(struct.unpack('>17I', s.encode('utf-16-be').ljust(0x44, b'\0')))
 
@@ -1043,9 +911,7 @@ def sc_export(ctx):
     Setting1/2 and changed effect sliders give the expected keys (Hi-Contrast B&W contrast, custom NR, ISO,
     AUTO-HI, comments for manual WB and a 1/2-step EV; a name with '#' changed; the camera's Clarity value under a TTY
     Clarity strength); nothing written at boot, no slot or property changed; (b) every file applied to MY3 sets each
-    property its keys name to the source value and nothing else; (c) the slot linked to Portra exports Portra's look
-    keys (also live with the dial on it), which parse to the same look, and MY1 linked to Vision3 500T (no slot
-    change) its look; (d) no card: an error, nothing written;
+    property its keys name to the source value and nothing else; (d) no card: an error, nothing written;
     (e) the export runs in the TTY task within its stack, also for the console (TTYcon waits in Task_Delay)."""
     import machine
     check = ctx.check
@@ -1061,7 +927,7 @@ def sc_export(ctx):
 
     my1 = preset({0x15: 3, 0x2C: 4, 0x2E + 4: 7, 0x46 + 4: 3, 0x5E + 4: 6, 0x76 + 4: 1, 0xFE: 13, 0x10F: 6500,
                   0xFF + 13: (-3 << 16) | 2, 0xFD: 32, 0x130: 3, 0xEF: 5, 0xF0: 0x150, 0xF1: 0x1B0, 0xF2: 0x2D0,
-                  0x110: 0x150, 0x111: 0x210, 0x112: 0x120, 0x113: 0x60}, 'Portra Look')
+                  0x110: 0x150, 0x111: 0x210, 0x112: 0x120, 0x113: 0x60}, 'Street Look')
     my2 = preset({0x15: 2, 0x2B: 8, 0x2C: 3, 0x2E + 8: 3, 0x46 + 8: 6, 0x5E + 8: 5, 0x76 + 8: 2, 0x8E + 8: 2,
                   0xFE: 2, 0xFF + 2: (8 << 16) | (-8 & 0xFFFF), 0xFD: -48, 0x130: 6, 0xEF: 1, 0x110: 0x989813},
                  'XPRO #2')
@@ -1071,10 +937,7 @@ def sc_export(ctx):
     slots = {'B:/P_MY00.bin': my1, 'B:/P_MY01.bin': my2, 'B:/P_BOX00.bin': box1, 'B:/P_BOX02.bin': box3}
     live = {i: dflt[i] for i in range(1, 899) if i not in machine.DEFAULT_PROPS and not 0x1BA <= i <= 0x1C2}
     live.update({5: 2, 6: 0, 0x2B: 0, 0x2C: 3, 0x2D: 3, 0x2E + 3: 6, 0x46 + 3: 4, 0x76 + 3: 0, 0x2E + 9: 8, 0xFE: 4})
-    cfg = b'rc1.0=504F5254\r\nrc1.1=52412E54\r\nrc1.2=58540000\r\nclarity=00000009\r\n'   # MY1 = PORTRA.TXT
-    cfg500 = b'rc1.0=56335F35\r\nrc1.1=3030542E\r\nrc1.2=54585400\r\nclarity=00000009\r\n'   # MY1 = V3_500T.TXT
-    portra = recipe_kv((REPO / 'recipes' / 'portra.txt').read_bytes())
-    v500t = recipe_kv((REPO / 'recipes' / 'v3_500t.txt').read_bytes())
+    cfg = b'clarity=00000009\r\n'
 
     s = Session(ctx, files={'H:/tty/config.txt': cfg}, props=dict(live), slots=slots)
     m = s.m
@@ -1096,10 +959,10 @@ def sc_export(ctx):
     for f, d in out.items():
         check(d.isascii() and b'\n' not in d.replace(b'\r\n', b'') and len(d) <= 4094 and d.startswith(b'# '),
               f'{f}: not an ASCII CRLF recipe of at most 4094 bytes')
-    keys = {f: {k: v for k, v in recipe_kv(d) if not LOOK_KEY.fullmatch(k)} for f, d in out.items()}
+    keys = {f: dict(recipe_kv(d)) for f, d in out.items()}
     auto_hi = {'auto_hi_max': '3200', 'auto_hi_min': '100', 'auto_hi_shutter': 'auto'}   # factory values
     expect = {
-        'my1.txt': {'name': 'Portra Look', 'base': 'setting2', 'saturation': '2', 'contrast': '-2', 'sharpness': '1',
+        'my1.txt': {'name': 'Street Look', 'base': 'setting2', 'saturation': '2', 'contrast': '-2', 'sharpness': '1',
                     'vignetting': 'weak', 'wb': 'kelvin', 'wb_kelvin': '6500', 'wb_ab': '2', 'wb_gm': '-3',
                     'exposure': '+0.7', 'dr': 'weak', 'nr': 'custom', 'nr_weak': '400', 'nr_medium': '1600',
                     'nr_strong': 'off', 'iso': '400', 'auto_hi_max': '6400', 'auto_hi_min': '200',
@@ -1121,18 +984,6 @@ def sc_export(ctx):
     check(keys['box03.txt']['name'] == 'Box 3' and keys['box03.txt']['base'] == 'shift_crop', 'box03.txt')
     check(keys['live.txt']['name'] == 'Live' and keys['live.txt']['base'] == 'setting1' and
           keys['live.txt']['wb'] == 'cloudy', f'live.txt: {keys["live.txt"]}')
-    # (c) MY1 holds Portra: its look keys parse to Portra's look; MY2 and the rest have none.
-    check(look_of(portra) and look_of(recipe_kv(out['my1.txt'])) == look_of(portra), 'my1.txt: not Portra\'s look')
-    check(not any(look_of(recipe_kv(d)) for f, d in out.items() if f != 'my1.txt'), 'look keys in another file')
-    # ... and with MY1 on Vision3 500T (same base) its look.
-    s5 = Session(ctx, files={'H:/tty/config.txt': cfg500}, props=dict(live), slots=slots)
-    s5.m.stack_margin = 1 << 30
-    s5.request(MENU_SETTINGS)
-    s5.keys(KEY_LEFT, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_OK)
-    e500 = next((s5.m.file(k) for k in s5.m.files if k.upper() == 'H:/TTY/EXPORT/MY1.TXT'), b'')
-    got, want_l = look_of(recipe_kv(e500)), look_of(v500t)
-    check(want_l and got == want_l, f'my1.txt on Vision3 500T: not its look (keys differing: '
-          f'{sorted(k for k in set(got) | set(want_l) if got.get(k) != want_l.get(k))})')
     # (d) no card: an error on the row, nothing written anywhere.
     files, io1 = {k: bytes(v) for k, v in m.files.items()}, len(m.io)
     m.card = False
@@ -1173,16 +1024,9 @@ def sc_export(ctx):
         other = [hex(p) for p in range(899) if slot[p] != old[p] and p not in ids and p not in NAME_IDS]
         check(not other, f'{f} applied to MY3 changed properties no key names: {other}')
         check(slot_name(slot) == dict(kv)['name'], f'{f}: MY3 name {slot_name(slot)!r}')
-    # (c) TTY parses my1.txt to Portra's look, and MY3 now holds it.
-    mono = m2.obj_alloc(4)
-    look = lambda n: m2.rd(m2.call('recipes_look', names.index(n), mono), 353)
-    check(look('Portra Look') == look('Portra 400'), 'my1.txt parsed to another look than portra.txt')
-    i = names.index('Portra Look')
-    check(m2.call('recipes_apply', i, 2) == 0 and 'rc3.0=4D59312E' in m2.cfg_text(), 'MY3 does not hold MY1.TXT')
     finish(ctx, s2)
 
-    # Console `export` with the dial on MY1: the TTY task runs it while TTYcon waits; live carries MY1's look,
-    # Setting1 comes from B:/P_COMMON.bin.
+    # Console `export` with the dial on MY1: the TTY task runs it while TTYcon waits; Setting1 comes from B:/P_COMMON.bin.
     live_b = {i: my1[i] for i in live}
     live_b.update({5: 3, 6: 1, 0x2D: 4})
     slots_b = {**slots, 'B:/P_COMMON.bin': preset({0x2C: 3, 0x2E + 3: 9})}
@@ -1195,7 +1039,6 @@ def sc_export(ctx):
     check('7 files in tty/export' in text and len(writes) == 7 and all(e[2] == 'TTY' for e in writes),
           f'console export: {text!r}, writes {writes}')
     check(m3.stack_margin >= 0, f'console export: over the TTY task stack (margin {m3.stack_margin} B)')
-    check(look_of(recipe_kv(m3.file('H:/tty/export/live.txt'))) == look_of(portra), 'live.txt on MY1: no Portra look')
     set1 = dict(recipe_kv(m3.file('H:/tty/export/set1.txt')))
     check(set1['saturation'] == '4', f'set1.txt not from P_COMMON: {set1}')
     m3.on_delay = None                                          # the TTY task does not run: the console gives up
@@ -1206,7 +1049,7 @@ def sc_export(ctx):
 
 def sc_loader(ctx):
     """Flashed loader (stub v2): stage 1 header, hook(n) from section 3 on (preload at the first hook, TTYldr task +
-    disarm at 13), M10c patch-on-load at hook(10), the TTY settings and the MY slot's look at the IQ-ready call (after
+    disarm at 13), M10c patch-on-load at hook(10), the TTY settings at the IQ-ready call (after
     CapInit(5) loaded AE_F, never before), the TTY task from hook(10) in phases (APP, card, late), nothing written to H:
     before step 13, no double install or task by cfw_main; USB boot (section 1 only) runs no TTY code at all; missing
     stage 2 is logged only once the task runs; Startup.ttl refuses while the loader is active; no step 13 -> timeout,
@@ -1217,18 +1060,11 @@ def sc_loader(ctx):
     check(struct.unpack_from('>HHI', s1, 0)[2] == machine.LDR_MAGIC and s1[0] >> 3 == 0x1C,
           'stage 1 header: no b over the header or no GRL1 magic')
     check(struct.unpack_from('>I', s1, 8)[0] == ctx_sym1(ctx, 'cfw_ldr_hook') | 1, 'hook entry at +8')
-    # full loader boot, Portra remembered for MY2 (Setting2) and the dial on MY2
-    rec = ctx.recipes
-    portra = next(r for r in rec if r['file'] == 'portra.txt')
-    cfg = b'rc2.0=504F5254\r\nrc2.1=52412E54\r\nrc2.2=58540000\r\nclarity=00000009\r\n'
+    # full loader boot, the dial on MY2
+    cfg = b'clarity=00000009\r\n'
     aef = (machine.A_AEF, 0x2D8)                                # AE_F, loaded by CapInit(5) (finding 35)
     site, seen = 0xA03A1F92, {}                                 # Effect press BL (finding 16 section 4)
     iq_site = 0xA01B584A                                        # IQ-ready BL in CapInit(5) (finding 32)
-
-    def shown(mm, flags):
-        view = object.__new__(Session)
-        view.m = mm
-        return view.look_shown(flags)
 
     def task(mm):
         mm.call('cfw_task_poll')
@@ -1238,20 +1074,18 @@ def sc_loader(ctx):
         seen.setdefault('card', mm.file('H:/tty/tty_log.txt') is not None)
         seen['card'] |= mm.file('H:/tty/tty_log.txt') is not None
         if n == machine.LOADER_DECIDE_SECTION:                  # the first hook: JobSystem step 2 ran later
-            seen['look_before_props'] = not shown(mm, {})
             mm.w32(machine.A_MODE_PROPS_FINAL, 1)
             seen['iq_ctx'] = mm.u32(machine.A_IQ_CTX_PTR)       # IQ.bin is loaded only inside CapInit(5)
             mm.w32(machine.A_IQ_CTX_PTR, 0)
             seen['aef'] = mm.rd(*aef)
             mm.wr(aef[0], bytes(aef[1]))
         if n == 5:
-            seen['look_before_iq'] = not shown(mm, {})
             seen['clarity_before_iq'] = mm.props[0xCE]
             seen['iq_bl'] = (mm.u16(iq_site), mm.u16(iq_site + 2))
             mm.w32(machine.A_IQ_CTX_PTR, seen['iq_ctx'])
             mm.wr(aef[0], seen['aef'])
             mm.run_range(iq_site | 1, iq_site + 4, stack=machine.ROOT_TASK_STACK, task='boot')   # CapInit(5)
-            seen['look_at_iq'] = shown(mm, {3: portra['flags']})
+            seen['iq_at_iq'] = mm.rd(machine.IQ_BASE, len(mm.iq_image)) == mm.iq_image
             seen['clarity_at_iq'] = mm.props[0xCE]
             seen['iq_stock'] = mm.stock_calls.count(('iq_ready',))
             seen['bl_before_10'] = mm.u16(site)
@@ -1276,9 +1110,8 @@ def sc_loader(ctx):
     check(m.u32(m.syms1['cfw_veneer_iq_target']) & ~1 == m.syms['iq_ready'] & ~1, 'IQ veneer target')
     check(seen['bl_before_10'] != cfw_bl and seen['bl_at_10'] == cfw_bl and m.u16(site) == cfw_bl,
           f'press BL not patched at hook(10): {seen.get("bl_before_10", 0):#x} {seen.get("bl_at_10", 0):#x}')
-    check(not seen['look_before_props'] and not seen['look_before_iq'] and seen['look_at_iq'] and seen['iq_stock'] == 1,
-          'MY2 look not applied at the IQ-ready call (before live view), or the stock call not made once')
-    check(s.look_shown({3: portra['flags']}), 'MY2 look lost after the task start')
+    check(seen['iq_stock'] == 1, 'stock IQ-ready call not made once')
+    check(seen['iq_at_iq'] and s.iq_stock(), 'IQ RAM changed at the IQ-ready call or after the task start')
     check(seen['clarity_before_iq'] == 5 and seen['clarity_at_iq'] == 9, 'Clarity not applied at the IQ-ready call')
     check(seen['tasks_at_10'] == 1 and sum(t['name'] == 'TTY' for t in m.tasks) == 1,
           'TTY task not created once at hook(10)')
@@ -1443,10 +1276,10 @@ def sc_rom(ctx):
     """Release firmware (rom build, M11): stage 1's length/CRC fields; stage 1 from A: through the release-stub model,
     stage 2 and fonts from A: (no recipe files there); no card access in the boot hooks nor in the TTY task before
     step 13. First boot with an empty D: (first start, or stock formatted it after a battery pull) and a card config:
-    settings_early is skipped (the camera's Clarity at the IQ-ready call, no early look); the late phase imports the
+    settings_early is skipped (the camera's Clarity at the IQ-ready call); the late phase imports the
     card config, applies it, writes D: and the card copy, lists the card's recipes then Stock (the empty A: recipe
-    folder quietly), shows MY2's look and saves the look cache; the log holds only ERROR lines (a broken card
-    recipe). Next boot from that D: without a card: the config and MY2's look at the IQ-ready call, only Stock
+    folder quietly); the log holds only ERROR lines (a broken card
+    recipe). Next boot from that D: without a card: the config at the IQ-ready call, only Stock
     listed, no log. With recipe files added to A:, a card file with an A: file's 8.3 name replaces it. A stage 1
     with one flipped bit, or truncated, disarms at its first hook: no stage 2, no task, no file access; its ERROR
     line stays in stage 1's RAM log buffer."""
@@ -1455,13 +1288,12 @@ def sc_rom(ctx):
     check = ctx.check
     s1 = (REPO / 'bin' / 'rom' / 'gr2_cfw.bin').read_bytes()
     check(stage1_crc.check(s1) is None, f'bin/rom/gr2_cfw.bin: {stage1_crc.check(s1)}')
-    portra = next(r for r in ctx.recipes if r['file'] == 'portra.txt')
-    src = (REPO / 'recipes' / 'portra.txt').read_bytes()
-    card_portra = src.replace(b'\r\nname=Portra 400\r\n', b'\r\nname=Portra Card\r\n')
-    mine = (REPO / 'recipes' / 'gold.txt').read_bytes().replace(b'\r\nname=Gold 200\r\n', b'\r\nname=Mine\r\n')
-    check(card_portra != src and b'name=Mine' in mine, 'recipe name lines not found')
-    card = {'H:/tty/config.txt': b'rc2.0=504F5254\r\nrc2.1=52412E54\r\nrc2.2=58540000\r\nclarity=00000009\r\n',
-            'H:/tty/recipes/portra.txt': card_portra, 'H:/tty/recipes/mine.txt': mine,
+    src = CARD_RECIPES['street.txt']
+    card_street = src.replace(b'\r\nname=Street\r\n', b'\r\nname=Street Card\r\n')
+    mine = CARD_RECIPES['warm.txt'].replace(b'\r\nname=Warm Day\r\n', b'\r\nname=Mine\r\n')
+    check(card_street != src and b'name=Mine' in mine, 'recipe name lines not found')
+    card = {'H:/tty/config.txt': b'clarity=00000009\r\n',
+            'H:/tty/recipes/street.txt': card_street, 'H:/tty/recipes/mine.txt': mine,
             'H:/tty/recipes/bad.txt': b'name=Bad\r\nbase=nope\r\n'}
     aef = (machine.A_AEF, 0x2D8)                                # AE_F, loaded by CapInit(5) (finding 35)
     iq_site = 0xA01B584A                                        # IQ-ready BL in CapInit(5) (finding 32)
@@ -1480,9 +1312,6 @@ def sc_rom(ctx):
                 mm.w32(machine.A_IQ_CTX_PTR, seen['iq_ctx'])
                 mm.wr(aef[0], seen['aef'])
                 mm.run_range(iq_site | 1, iq_site + 4, stack=machine.ROOT_TASK_STACK, task='boot')   # CapInit(5)
-                view = object.__new__(Session)
-                view.m = mm
-                seen['look_at_iq'] = view.look_shown({3: portra['flags']})
                 seen['clarity_at_iq'] = mm.props[0xCE]
             if n == 10:
                 mm.boot_step_done(10)
@@ -1510,16 +1339,14 @@ def sc_rom(ctx):
     check(not [k for k in rom_files(REPO) if k.startswith('A:/cfw/recipes/')], 'recipe files on A: (scripts/rom_files.py)')
     s, seen = boot(card)
     m = s.m
-    check(seen['clarity_at_iq'] == 5 and not seen['look_at_iq'],
-          'empty D:: settings or look applied at the IQ-ready call (settings_early must be skipped)')
-    check(m.props[0xCE] == 9 and 'clarity=00000009' in m.cfg_text() and 'rc2.0=504F5254' in m.cfg_text() and
+    check(seen['clarity_at_iq'] == 5, 'empty D:: settings applied at the IQ-ready call (settings_early must be skipped)')
+    check(m.props[0xCE] == 9 and 'clarity=00000009' in m.cfg_text() and
           m.file('H:/tty/config.txt').decode() == m.cfg_text(),
           f'card config not imported and saved in the late phase: {m.cfg_text()!r}')
-    check(s.recipe_names() == ['Mine', 'Portra Card', 'Stock'], f'recipes: {s.recipe_names()}')
-    check(('FindFirst', 'A:/cfw/recipes/', 'TTY') in m.io and ('File_Open', 'H:/tty/recipes/PORTRA.TXT', 'TTY') in m.io,
+    check(s.recipe_names() == ['Mine', 'Street Card', 'Stock'], f'recipes: {s.recipe_names()}')
+    check(('FindFirst', 'A:/cfw/recipes/', 'TTY') in m.io and ('File_Open', 'H:/tty/recipes/STREET.TXT', 'TTY') in m.io,
           'A: recipe folder not listed or card recipe not read')
-    check(s.look_shown({3: portra['flags']}), 'MY2 look not shown after the late phase')
-    check(m.store('D:/CFW/LOOK_A.DAT', 'D:/CFW/LOOK_B.DAT') is not None, 'look cache not saved to D:')
+    check(s.iq_stock(), 'IQ RAM changed')
     log = m.log_lines()
     check(log and all(l.startswith('ERROR') and 'BAD.TXT' in l for l in log), f'log: {log}')
     m.files.pop('H:/TTY/TTY_LOG.TXT')                           # the expected ERROR line
@@ -1528,19 +1355,19 @@ def sc_rom(ctx):
     # Next boot: D: from the first one, no card.
     s2, seen2 = boot(m.d_files(), card=False)
     m2 = s2.m
-    check(seen2['clarity_at_iq'] == 9 and seen2['look_at_iq'], 'D: config or MY2 look not applied at the IQ-ready call')
+    check(seen2['clarity_at_iq'] == 9, 'D: config not applied at the IQ-ready call')
     check(s2.recipe_names() == ['Stock'], f'recipes: {s2.recipe_names()}')
-    check(s2.look_shown({3: portra['flags']}) and m2.props[0xCE] == 9, 'MY2 look or Clarity lost after the late phase')
+    check(m2.props[0xCE] == 9, 'Clarity lost after the late phase')
     check(not [e for e in m2.io if e[1].upper() == 'H:/TTY/TTY_LOG.TXT'], 'log written without an error')
     finish(ctx, s2)
 
-    # A: with recipe files (none ship there; the scan stays): the card's portra.txt replaces the A: one.
-    a_extra = {'A:/cfw/recipes/portra.txt': src, 'A:/cfw/recipes/gold.txt': (REPO / 'recipes' / 'gold.txt').read_bytes()}
-    s3, _ = boot({**m2.d_files(), 'H:/tty/recipes/portra.txt': card_portra}, a_extra=a_extra)
+    # A: with recipe files (none ship there; the scan stays): the card's street.txt replaces the A: one.
+    a_extra = {'A:/cfw/recipes/street.txt': src, 'A:/cfw/recipes/warm.txt': CARD_RECIPES['warm.txt']}
+    s3, _ = boot({**m2.d_files(), 'H:/tty/recipes/street.txt': card_street}, a_extra=a_extra)
     m3 = s3.m
-    check(s3.recipe_names() == ['Gold 200', 'Portra Card', 'Stock'], f'recipes: {s3.recipe_names()}')
-    check(('LoadFile', 'A:/cfw/recipes/portra.txt', 'TTY') in m3.io and
-          ('File_Open', 'H:/tty/recipes/PORTRA.TXT', 'TTY') in m3.io, 'A: recipe or its card replacement not read')
+    check(s3.recipe_names() == ['Street Card', 'Warm Day', 'Stock'], f'recipes: {s3.recipe_names()}')
+    check(('LoadFile', 'A:/cfw/recipes/street.txt', 'TTY') in m3.io and
+          ('File_Open', 'H:/tty/recipes/STREET.TXT', 'TTY') in m3.io, 'A: recipe or its card replacement not read')
     check(not m3.log_lines(), f'log: {m3.log_lines()}')
     finish(ctx, s3)
 
@@ -1572,7 +1399,7 @@ ROM_SCENARIOS = [('rom', sc_rom)]          # the rom variant boots only through 
 def run_variant(variant, inputs, renderer, only=None):
     import machine
     ctx = types.SimpleNamespace(variant=variant, inputs=inputs, renderer=renderer, check=Checks(),
-                                machines=[], recipes=shipped_recipes())
+                                machines=[], recipes=card_recipes())
     ok = True
     for name, fn in (ROM_SCENARIOS if variant == 'rom' else SCENARIOS):
         if only and name not in only:

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-labelledby="mk-t mk-d">
 <title id="mk-t">Back of a GR II with the Recipes filmstrip open</title>
-<desc id="mk-d">Stylised drawing of the camera's rear screen: live view of a landscape with the Recipes filmstrip at the bottom, Portra 400 selected between Superia X-TRA 400 and Cinema Green, each frame with four colour patches.</desc>
+<desc id="mk-d">Stylised drawing of the camera's rear screen: live view of a landscape with the Recipes filmstrip at the bottom, Street selected between Hi-Con B&amp;W and Stock, each frame with four colour patches.</desc>
 <defs>
 <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#36363a"/><stop offset=".12" stop-color="#242427"/><stop offset="1" stop-color="#141416"/></linearGradient>
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fa6bd"/><stop offset=".55" stop-color="#d9b9a2"/><stop offset=".72" stop-color="#efc79f"/></linearGradient>
@@ -34,7 +34,7 @@
 <rect x="112.0" y="236" width="22.9" height="26" fill="#96b482"/>
 <rect x="134.5" y="236" width="22.9" height="26" fill="#75aecb"/>
 <text font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="9.5" font-weight="700" fill="#f2efe9" text-anchor="middle" letter-spacing=".4">
-<tspan x="112.0" y="273">SUPERIA X-TRA</tspan>
+<tspan x="112.0" y="273">HI-CON B&amp;W</tspan>
 <tspan x="112.0" y="284">400</tspan>
 </text></g>
 <g>
@@ -44,7 +44,7 @@
 <rect x="230.0" y="236" width="22.9" height="26" fill="#8ea57e"/>
 <rect x="252.5" y="236" width="22.9" height="26" fill="#7aacc2"/>
 <text font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="9.5" font-weight="700" fill="#f2efe9" text-anchor="middle" letter-spacing=".4">
-<tspan x="230.0" y="276">PORTRA 400</tspan>
+<tspan x="230.0" y="276">STREET</tspan>
 </text></g>
 <g opacity=".72">
 <rect x="295.0" y="229" width="106" height="66" rx="4" fill="#2a2a2a"/>
@@ -53,7 +53,7 @@
 <rect x="348.0" y="236" width="22.9" height="26" fill="#789270"/>
 <rect x="370.5" y="236" width="22.9" height="26" fill="#6e979e"/>
 <text font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="9.5" font-weight="700" fill="#f2efe9" text-anchor="middle" letter-spacing=".4">
-<tspan x="348.0" y="276">CINEMA GREEN</tspan>
+<tspan x="348.0" y="276">STOCK</tspan>
 </text></g>
 </g>
 <rect x="46" y="64" width="368" height="245" rx="3" fill="url(#glass)"/>

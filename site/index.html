@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GR II TTY · Gritty: custom firmware for the Ricoh GR II</title>
-<meta name="description" content="GR II TTY (Gritty) adds film recipes, smarter Auto ISO, closer Snap distances, frame lines and zebras to the Ricoh GR II (firmware 3.00). It installs like an official update and keeps a stock fallback.">
+<meta name="description" content="GR II TTY (Gritty) adds recipes, smarter Auto ISO, closer Snap distances, frame lines and zebras to the Ricoh GR II (firmware 3.00). It installs like an official update and keeps a stock fallback.">
 <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -23,7 +23,6 @@
     <symbol id="i-frame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="2.5"/></symbol>
     <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></symbol>
-    <symbol id="i-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></symbol>
@@ -38,7 +37,6 @@
         <li class="nav-wide"><a href="#features">Features</a></li>
         <li><a href="#download">Download</a></li>
         <li class="nav-wide"><a href="#faq">FAQ</a></li>
-        <li><a href="convert.html"><span class="nav-wide-inline">LUT c</span><span class="nav-narrow">C</span>onverter</a></li>
         <li><a href="https://github.com/robbcocco/gritty">GitHub</a></li>
       </ul>
     </nav>
@@ -50,12 +48,11 @@
   <div class="wrap">
     <div>
       <span class="eyebrow">Custom firmware · Ricoh GR&nbsp;II · firmware 3.00</span>
-      <h1 id="hero-title">Your GR&nbsp;II, <span>with film recipes</span></h1>
-      <p class="lead">GR&nbsp;II TTY (say “Gritty”) adds the things the GR&nbsp;II never got: film recipes you can preview live and save into the MY slots, smarter Auto ISO, closer Snap distances, frame lines and zebras, and a few tools for tinkerers.</p>
+      <h1 id="hero-title">Your GR&nbsp;II, <span>with more control</span></h1>
+      <p class="lead">GR&nbsp;II TTY (say “Gritty”) adds the things the GR&nbsp;II never got: setting recipes you save into the MY slots in one press, smarter Auto ISO, closer Snap distances, frame lines and zebras, and a few tools for tinkerers.</p>
       <p class="sub">It installs like an official Ricoh update, through the camera's own menu, and it is Ricoh's firmware 3.00 underneath: everything stock keeps working, and power-on is as quick as stock.</p>
       <div class="actions">
         <a class="btn" href="https://github.com/robbcocco/gritty/releases/latest" data-release-link><svg aria-hidden="true"><use href="#i-down"/></svg><span data-release-label>Download latest release</span></a>
-        <a class="btn secondary" href="convert.html">Convert a LUT</a>
       </div>
       <p class="release-line" data-release-version>Release zip from GitHub · read <a href="#install">Install</a> before you start.</p>
       <ul class="trust" aria-label="At a glance">
@@ -65,7 +62,7 @@
       </ul>
     </div>
     <div class="mockup">
-      <img src="img/gr2-back.svg" width="600" height="400" alt="Stylised back of a GR II: the rear screen shows a landscape in live view with the Recipes filmstrip open, Portra 400 selected between Superia X-TRA 400 and Cinema Green.">
+      <img src="img/gr2-back.svg" width="600" height="400" alt="Stylised back of a GR II: the rear screen shows a landscape in live view with the Recipes filmstrip open, Street selected between Hi-Con B&amp;W and Stock.">
     </div>
   </div>
 </section>
@@ -78,31 +75,16 @@
       <p>Two new choices for the Effect button, <b>TTY Menu</b> and <b>Recipes</b>, in every menu language.</p>
     </div>
     <div class="features">
-      <article class="card highlight reveal">
-        <div>
-          <span class="icon"><svg aria-hidden="true"><use href="#i-film"/></svg></span>
-          <h3>Film recipes</h3>
-          <p>Film looks (Portra, Gold, Ektar, Pro 400H, Superia, UltraMax, Vision3, Cinema Green, Yellow and Warm, Vivid Slide …), a rangefinder colour look and three black-and-white looks in a filmstrip. Live view shows the look while you browse; one press saves it into MY1, MY2 or MY3, and the camera shows that look from the very first frame after power-on. <b>Stock</b> puts a slot back.</p>
-          <a class="more" href="https://github.com/robbcocco/gritty#recipes">More</a>
-        </div>
-        <div>
-          <ul class="recipe-grid" aria-label="Some of the shipped recipes">
-            <li><span class="sw" aria-hidden="true"><i style="background:#b297bb"></i><i style="background:#bf7a6f"></i><i style="background:#8ea57e"></i><i style="background:#7aacc2"></i></span>Portra 400</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#b897b5"></i><i style="background:#c17a6a"></i><i style="background:#8aa781"></i><i style="background:#7dacc1"></i></span>Gold 200</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#b598bf"></i><i style="background:#c37463"></i><i style="background:#8ea67e"></i><i style="background:#79afc8"></i></span>Ektar 100</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#b493c5"></i><i style="background:#cb7e5d"></i><i style="background:#96b482"></i><i style="background:#75aecb"></i></span>Superia X-TRA 400</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#ab91ac"></i><i style="background:#b28174"></i><i style="background:#939e7d"></i><i style="background:#85a2ae"></i></span>Vision3 500T</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#98939d"></i><i style="background:#a2856a"></i><i style="background:#789270"></i><i style="background:#6e979e"></i></span>Cinema Green</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#bc85b4"></i><i style="background:#cb806c"></i><i style="background:#7ea980"></i><i style="background:#6fa0c0"></i></span>Rangefinder</li>
-            <li><span class="sw" aria-hidden="true"><i style="background:#a2958a"></i><i style="background:#95867a"></i><i style="background:#a2958a"></i><i style="background:#a79a8f"></i></span>Mono Soft Sepia</li>
-          </ul>
-          <p class="small muted" style="margin:10px 0 0">Four soft colour patches (magenta, red, green, cyan-blue) through each recipe's look keys. The camera's filmstrip shows the same patches, with the difference exaggerated.</p>
-        </div>
+      <article class="card reveal">
+        <span class="icon"><svg aria-hidden="true"><use href="#i-film"/></svg></span>
+        <h3>Recipes</h3>
+        <p>Your own presets of the camera's settings (image settings, white balance, exposure, DR, NR, ISO) in a filmstrip: one press saves one into MY1, MY2 or MY3. <b>Stock</b> puts a slot back.</p>
+        <a class="more" href="https://github.com/robbcocco/gritty#recipes">More</a>
       </article>
       <article class="card reveal">
         <span class="icon"><svg aria-hidden="true"><use href="#i-file"/></svg></span>
         <h3>Recipe files you can write</h3>
-        <p>One small text file per film in <code>tty/recipes/</code>: image settings, white balance, exposure, DR, NR and ISO keys, plus look keys (colour matrix, tone curves, hue sectors) on the Standard rendering. Recipe updates never need a reflash.</p>
+        <p>One small text file per recipe in <code>tty/recipes/</code>: image settings, white balance, exposure, DR, NR and ISO keys. Recipe updates never need a reflash.</p>
         <a class="more" href="https://github.com/robbcocco/gritty#recipe-file-format">More</a>
       </article>
       <article class="card reveal">
@@ -135,14 +117,6 @@
         <p>Hold the shutter half-pressed to start stock; after two failed starts in a row the camera starts stock by itself. Ricoh's own file uninstalls it, and the boot loader and rescue mode are never touched.</p>
         <a class="more" href="https://github.com/robbcocco/gritty#recovery">More</a>
       </article>
-      <article class="card wide reveal">
-        <span class="icon"><svg aria-hidden="true"><use href="#i-cube"/></svg></span>
-        <div>
-          <h3>LUT converter</h3>
-          <p>Turn a <code>.cube</code>, <code>.3dl</code> or Hald CLUT into a recipe file, in your browser. The camera has no 3D-LUT stage, so the converter fits the stages it has and tells you how close it gets.</p>
-        </div>
-        <a class="btn secondary" href="convert.html">Convert a LUT</a>
-      </article>
     </div>
   </div>
 </section>
@@ -152,7 +126,7 @@
     <div class="section-head reveal">
       <span class="eyebrow">Download</span>
       <h2 id="download-title">Get the release</h2>
-      <p>One zip with the firmware file, your recipes and the rescue script.</p>
+      <p>One zip with the firmware file and the rescue script.</p>
     </div>
     <div class="dl-grid">
       <div class="card release release-card reveal" aria-live="polite">
@@ -199,7 +173,7 @@
         <li><h4>Copy only the firmware file</h4><p>Copy <b>only <code>rg2_v003.frm</code></b> to the root of the freshly formatted card. On a Mac, delete the hidden <code>._*</code> files afterwards (<code>find /Volumes/&lt;card&gt; -name '._*' -delete</code>). There must be no other <code>rg2_v*.frm</code> on the card.</p></li>
         <li><h4>Confirm Firmware Version</h4><p>Put the card in the camera, switch it on, and open MENU → Set-up → <b>Confirm Firmware Version</b>. After a few seconds it asks <b>Execute?</b> with <i>Current Version 3.00</i> and <i>New Version 3.00</i> (installing the same version number is normal).</p></li>
         <li><h4>Choose Yes and wait</h4><p>Choose <b>Yes</b>. The camera checks the file and rewrites the program; don't touch it until <b>Firmware update complete.</b> appears. Press <b>OK</b>; the camera switches off.</p></li>
-        <li><h4>Copy your recipes</h4><p>Switch on. Then copy the zip's <code>tty/</code> folder (your recipes) to the card root; you can delete <code>rg2_v003.frm</code> from the card now.</p></li>
+        <li><h4>Tidy the card</h4><p>Switch on. You can delete <code>rg2_v003.frm</code> from the card now. Your own recipe files go in <code>tty/recipes/</code>.</p></li>
         <li><h4>Assign the menus</h4><p>MENU → <i>Key Custom Options</i> → <b>Effect Button Setting</b> and/or <b>Effect Button Hold Setting</b> → <b>TTY Menu</b> or <b>Recipes</b>. (With the mode dial on MY1–MY3 that assignment belongs to the slot: save it with the stock <i>Save My Settings</i>.)</p></li>
       </ol>
     </div>
@@ -251,11 +225,11 @@
       </details>
       <details class="faq">
         <summary>Where do the recipes live, and how do I add my own?</summary>
-        <div><p>In <code>tty/recipes/</code> on the card: one ASCII text file per film, 8.3 file name, Windows line endings, at most 4&nbsp;KB, up to 48 files. Add or delete files, then choose DEV → <i>Reload recipes</i> or restart. The looks saved in MY1–MY3 are kept inside the camera, so they work without the card. The <a href="https://github.com/robbcocco/gritty#recipe-file-format">recipe file format</a> lists every key.</p></div>
+        <div><p>In <code>tty/recipes/</code> on the card: one ASCII text file per recipe, 8.3 file name, Windows line endings, at most 4&nbsp;KB, up to 48 files. Add or delete files, then choose DEV → <i>Reload recipes</i> or restart. The <a href="https://github.com/robbcocco/gritty#recipe-file-format">recipe file format</a> lists every key.</p></div>
       </details>
       <details class="faq">
         <summary>Do recipes change my RAW files?</summary>
-        <div><p>A recipe sets the camera's image settings, white balance and its image-processing tables, which is how the camera renders live view and JPEGs. A RAW (DNG) file keeps the sensor data, so your raw converter decides how it looks.</p></div>
+        <div><p>A recipe sets the camera's image settings and white balance, which is how the camera renders live view and JPEGs. A RAW (DNG) file keeps the sensor data, so your raw converter decides how it looks.</p></div>
       </details>
       <details class="faq">
         <summary>How do I update to a new version?</summary>
@@ -263,7 +237,7 @@
       </details>
       <details class="faq">
         <summary>I'm updating from v1.0.x (gr2_cfw). What changes?</summary>
-        <div><p>Flash the new <code>rg2_v003.frm</code> as usual. The card folder is now <code>tty/</code>: move <code>cfw/recipes/</code> to <code>tty/recipes/</code>, <code>cfw/export/</code> to <code>tty/export/</code> and <code>cfw/config.txt</code> to <code>tty/config.txt</code> if you want them, then delete <code>cfw/</code>; there is no fallback to <code>cfw/</code>. Internal settings, MY-slot looks and the Effect-button setting are kept. The log is now <code>tty/tty_log.txt</code>.</p></div>
+        <div><p>Flash the new <code>rg2_v003.frm</code> as usual. The card folder is now <code>tty/</code>: move <code>cfw/recipes/</code> to <code>tty/recipes/</code>, <code>cfw/export/</code> to <code>tty/export/</code> and <code>cfw/config.txt</code> to <code>tty/config.txt</code> if you want them, then delete <code>cfw/</code>; there is no fallback to <code>cfw/</code>. Internal settings and the Effect-button setting are kept. The log is now <code>tty/tty_log.txt</code>.</p></div>
       </details>
       <details class="faq">
         <summary>What is the -debug zip?</summary>
@@ -272,10 +246,6 @@
       <details class="faq">
         <summary>What happens to my TTY settings on a stock camera?</summary>
         <div><p>Saved TTY choices are harmless on a stock camera: the Effect button choices simply act as “Off” (press) and “Wi-Fi” (hold). TTY Menu settings are saved inside the camera and, as a backup, in <code>tty/config.txt</code> on the card.</p></div>
-      </details>
-      <details class="faq">
-        <summary>Can I use any LUT with the converter?</summary>
-        <div><p>The GR&nbsp;II has no 3D-LUT stage. The <a href="convert.html">converter</a> fits the stages the camera has (colour matrix, 12 hue sectors, tone curves, a post matrix) and shows how close it gets. Global colour and tone looks fit well; grain, halation, blur and strong colour-dependent tone changes cannot be reproduced. A converted recipe keeps the licence of its LUT.</p></div>
       </details>
       <details class="faq">
         <summary>Is this made by Ricoh?</summary>
@@ -292,12 +262,9 @@
       <h2 id="credits-title">Credits and licences</h2>
     </div>
     <ul class="credits reveal">
-      <li>The GR&nbsp;II TTY code, this site and the LUT converter: <a href="https://github.com/robbcocco/gritty/blob/main/LICENSE">MIT licence</a>.</li>
-      <li><code>rg2_v003.frm</code> in the release zip contains Ricoh's firmware 3.00, which is Ricoh's property and not covered by the MIT licence. Not affiliated with Ricoh, Kodak or Fujifilm; film names are used descriptively.</li>
-      <li>The film recipes are fitted to <a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a> film simulations by Andrea Volpato: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</li>
-      <li>Rangefinder and the Mono recipes are the project's own designs: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+      <li>The GR&nbsp;II TTY code and this site: <a href="https://github.com/robbcocco/gritty/blob/main/LICENSE">MIT licence</a>.</li>
+      <li><code>rg2_v003.frm</code> in the release zip contains Ricoh's firmware 3.00, which is Ricoh's property and not covered by the MIT licence. Not affiliated with Ricoh.</li>
       <li>Fonts: Inter and Barlow Condensed, <a href="https://openfontlicense.org/">SIL Open Font License 1.1</a> (in the firmware's overlays and on this site; licences in <a href="fonts/Inter-OFL.txt">fonts/</a>).</li>
-      <li>A recipe converted from a LUT is derived from that LUT and keeps the LUT's licence.</li>
     </ul>
   </div>
 </section>
@@ -305,7 +272,7 @@
 
 <footer>
   <div class="wrap">
-    <p>GR II TTY · Gritty · <a href="https://github.com/robbcocco/gritty">Source on GitHub</a> · <a href="https://github.com/robbcocco/gritty#readme">README (full manual)</a> · <a href="convert.html">LUT converter</a></p>
+    <p>GR II TTY · Gritty · <a href="https://github.com/robbcocco/gritty">Source on GitHub</a> · <a href="https://github.com/robbcocco/gritty#readme">README (full manual)</a></p>
     <p>No cookies, no trackers; the only outside request is the GitHub release lookup.</p>
   </div>
 </footer>

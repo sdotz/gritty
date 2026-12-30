@@ -10,8 +10,8 @@ stub's lookup scans the fewest directory sectors):
     A:/cfw/fonts/<name>.fnt    every fonts/*.fnt (GFNT)
 The A: names are internal and unchanged since v1.0.x (the rom stub opens A:/cfw/gr2_cfw.bin), so
 updates from v1.0.x keep the NAND layout.
-No recipe files: the film recipes ship on the card (tty/recipes/ in the official zip,
-scripts/package_sd.py). TTY still lists A:/cfw/recipes/ first (src/recipes.c), and an
+No recipe files: recipes are the user's own, on the card (tty/recipes/). TTY still lists
+A:/cfw/recipes/ first (src/recipes.c), and an
 absent A: recipe folder is normal. The variant is `rom` (CFW_ROM=1); scripts/build_cfw_frm.py
 writes these files into RES and scripts/emu_release.py / tests/emu read them back.
 

@@ -93,18 +93,8 @@ _Static_assert(sizeof(gr2_find_t) == 0x230, "gr2_find_t layout");
 
 /* ---- Image-quality data (RAM copy of A:/isp/IQ.bin, loaded at boot) --------
  * ctx = *0xA015A430; IQ = *(ctx + 0x158 + 4 * (s8)ctx[0x2C]) (bank, -1 = not
- * loaded). Sections, lists and records: finding 20 §B; src/look.c. */
+ * loaded). Sections, lists and records: finding 20 §B; the DEV IQ dump (src/info.c). */
 #define GR2_IQ_CTX           (*(volatile uint32_t *)0xA015A430u)
-/* Live view reprograms the colour stages from IQ RAM only when its lookup
- * inputs change: task ISP-Pre (FUN_a013BAE6) compares them with a cache under
- * the ISP mutex. Flipping the cached tone-curve entry and EV value forces a full
- * reprogram (matrix, curves, YCbCr, hue) on the next frame (finding 20 §A). */
-#define GR2_ISP_MUTEX        (*(void *volatile *)(0xA0155BBCu + 8))
-#define GR2_FN_MUTEX_LOCK    ((int (*)(void *, int))0xA0027361)   /* (mutex, timeout -1) -> 0 ok, -1 */
-#define GR2_FN_MUTEX_UNLOCK  ((void (*)(void *))0xA00273A5)
-#define GR2_LV_CACHE_CURVE   (*(volatile uint16_t *)0xA06C8B9Au)  /* cached list pos. 12 (tone curve) */
-#define GR2_LV_CACHE_EV      (*(volatile uint32_t *)0xA0155D20u)  /* cached EV compensation */
-
 /* File_Open flags: 0x09 = append ("a"), 0x01 = write/truncate ("w") */
 #define GR2_FILE_APPEND      0x09
 
